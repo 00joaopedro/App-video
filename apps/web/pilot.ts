@@ -10,6 +10,8 @@ const main = document.querySelector('main')!;
 const notice = byId('notice');
 
 function lock() {
+  for (const image of document.querySelectorAll<HTMLImageElement>('.art')) image.removeAttribute('src');
+  document.querySelectorAll('dialog[open]').forEach(dialog => (dialog as HTMLDialogElement).close());
   gate.hidden = false;
   wallet.hidden = main.hidden = true;
   byId('recent').replaceChildren();

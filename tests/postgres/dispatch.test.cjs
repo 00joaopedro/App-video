@@ -1,0 +1,261 @@
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { randomUUID, randomBytes, createHash } = require('node:crypto');
+const { mkdtempSync, rmSync, readFileSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { join, resolve } = require('node:path');
+const { once } = require('node:events');
+const { execFileSync, execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const sharp = require('sharp');
+const WebSocket = require('ws');
+const { PrismaClient } = require('@prisma/client');
+const { createApp } = require('../../dist/apps/api/main');
+const { Orders } = require('../../dist/apps/api/pilot/orders');
+const { Worker, attemptsLimit } = require('../../dist/apps/api/pilot/worker');
+const { Accounts } = require('../../dist/apps/api/pilot/accounts');
+const { dispatch, loadDispatch } = require('../../dist/apps/api/pilot/dispatch');
+const { maxUpload } = require('../../dist/apps/api/pilot/image');
+
+const url = new URL(process.env.DATABASE_URL || 'invalid:');
+if (process.env.PILOT_DB_CHECK !== '1' || !/^test_[0-9a-f]{32}$/.test(url.searchParams.get('schema') ?? '')) {
+  throw Error('Use npm run test:db.');
+}
+const db = new PrismaClient();
+const accounts = new Accounts(db);
+const orders = new Orders(db,true);
+const worker = new Worker(db);
+const dir = mkdtempSync(join(tmpdir(),'pilot-tls-'));
+const ca = join(dir,'ca.pem'), key = join(dir,'key.pem'), cert = join(dir,'cert.pem');
+const token = randomBytes(32).toString('hex');
+const input = { prompt:'ponte sobre o rio', format:'1:1' };
+const create = (owner,prompt=input.prompt) => orders.submit(owner,{...input,prompt},randomUUID());
+const expire = id => db.imageOrder.update({ where:{id},data:{leaseUntil:new Date(0)} });
+const image = (width=768,height=768) => sharp({create:{width,height,channels:3,background:'#315433'}}).png().toBuffer();
+let a,b,wsURL,server,app,png,session,other;
+const connect = (suffix='',bearer=token) => new WebSocket(wsURL+suffix,{
+  ca:readFileSync(ca), headers:{authorization:'Bearer '+bearer}, handshakeTimeout:4000
+});
+
+before(async () => {
+  const ssl = (...args) => execFileSync('openssl',args,{cwd:dir,stdio:'ignore'});
+  ssl('req','-x509','-newkey','rsa:2048','-nodes','-days','1','-keyout','ca.key','-out',ca,'-subj','/CN=Test CA');
+  ssl('req','-newkey','rsa:2048','-nodes','-keyout',key,'-out','leaf.csr','-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1');
+  ssl('x509','-req','-in','leaf.csr','-CA',ca,'-CAkey','ca.key','-CAcreateserial','-days','1',
+    '-copy_extensions','copy','-out',cert);
+  server=await dispatch(db,{cert:readFileSync(cert),key:readFileSync(key),agents:[createHash('sha256').update(token).digest('hex')],port:0,host:'127.0.0.1'});
+  wsURL='wss://127.0.0.1:'+server.port+'/v1/image';
+  session=await accounts.login(await accounts.invite('fila01'));
+  other=await accounts.login(await accounts.invite('fila02'));
+  a=await accounts.require(session);
+  b=await accounts.require(other);
+  png=await image();
+  app=await createApp(undefined,db,true);
+  await app.listen(0,'127.0.0.1');
+});
+after(async () => {
+  server?.close();
+  await app?.close();
+  await db.$disconnect();
+  rmSync(dir,{force:true,recursive:true});
+});
+
+test('FIFO global entre contas e formatos, independente do horário, sem furar fila por reenvio',async()=>{
+  const key=randomUUID();
+  const first=await orders.submit(a,input,key);
+  const second=await orders.submit(b,{...input,format:'9:16'},randomUUID());
+  const third=await create(a);
+  await db.imageOrder.updateMany({where:{engine:true},data:{createdAt:new Date(0)}});
+  assert.equal((await orders.submit(a,input,key)).id,first.id);
+  assert.equal(await worker.claim(),undefined);
+  for (const job of [first,second,third]) {
+    const task=await worker.claim('maquina01');
+    assert.equal(task.id,job.id);
+    assert.ok(await worker.finish(task,false));
+  }
+});
+
+test('a máquina aguarda o primeiro bloqueado em vez de pular para o segundo',async()=>{
+  const first=await create(a);
+  const second=await create(b);
+  let pending;
+  await db.$transaction(async tx=>{
+    await tx.$queryRaw`SELECT 1 FROM "ImageOrder" WHERE id=${first.id}::uuid FOR UPDATE`;
+    pending=worker.claim('m1');
+    const state=await Promise.race([pending.then(()=> 'pulou'),new Promise(r=>setTimeout(()=>r('esperou'),160))]);
+    assert.equal(state,'esperou');
+  });
+  const one=await pending;
+  assert.equal(one.id,first.id);
+  assert.equal(await worker.claim('m1'),undefined);
+  const two=await worker.claim('m2');
+  assert.equal(two.id,second.id);
+  await worker.finish(two,false);
+  await worker.finish(one,false);
+});
+
+test('duas máquinas recebem só os dois mais antigos; queda mantém prioridade e invalida a entrega antiga',async()=>{
+  const first=await create(b), second=await create(a), third=await create(b);
+  const jobs=await Promise.all([worker.claim('m1'),worker.claim('m2')]);
+  assert.deepEqual(new Set(jobs.map(x=>x.id)),new Set([first.id,second.id]));
+  const old=jobs.find(x=>x.id===first.id);
+  await expire(first.id);
+  const retry=await worker.claim('m3');
+  assert.equal(retry.id,first.id);
+  assert.notEqual(old.lease,retry.lease);
+  assert.equal(await worker.finish(old,true,png),false);
+  assert.equal(await worker.finish({...retry,executor:'m4'},true,png),false);
+  assert.equal((await worker.claim('m4')).id,third.id);
+  for (const job of [first,second,third]) await expire(job.id);
+  for (const job of [first,second,third]) {
+    const lease=await worker.claim('cleanup');
+    assert.equal(lease.id,job.id);
+    await worker.finish(lease,false);
+  }
+});
+
+test('limite de quedas devolve uma vez e não publica PNG',async()=>{
+  const job=await create(a);
+  for(let i=0;i<attemptsLimit;i++){
+    const current=await worker.claim('m1');
+    assert.equal(current.id,job.id);
+    await expire(job.id);
+  }
+  const end=await worker.claim('m2');
+  assert.equal(end.exhausted,true);
+  assert.ok(await worker.finish(end,false));
+  assert.equal(await worker.finish(end,false),false);
+  assert.equal((await orders.summary(a)).available,10);
+  assert.equal(await db.privateImage.count(),0);
+});
+
+test('sem credencial válida, consulta por cliente ou seleção por URL não recebem pedido',async()=>{
+  assert.throws(()=>loadDispatch());
+  for(const [suffix,bearer] of [['?user=alvo',token],['/lista',token],['','0'.repeat(64)]]){
+    await assert.rejects(once(connect(suffix,bearer),'open'));
+  }
+});
+
+test('WSS envia só o trabalho atribuído, não permite segunda conexão nem autoriza pular por comando',async()=>{
+  const first=await create(a,'mais antigo'),next=await create(b,'mais novo');
+  const ws=connect();
+  const [data]=await once(ws,'message');
+  assert.deepEqual(JSON.parse(data.toString()),{prompt:'mais antigo',width:768,height:768});
+  await assert.rejects(once(connect(),'open'));
+  ws.send(JSON.stringify({next:next.id}));
+  await once(ws,'close');
+  const row=await db.imageOrder.findUniqueOrThrow({where:{id:first.id}});
+  assert.equal(await worker.claim(row.executor),undefined);
+  assert.equal((await orders.read(b,next.id)).status,'queued');
+  await expire(first.id);
+  const retry=await worker.claim('outro');
+  assert.equal(retry.id,first.id);
+  await worker.finish(retry,false);
+  await worker.finish(await worker.claim('outro'),false);
+});
+
+test('PNG inválido, truncado, excessivo ou de proporção errada não dá baixa; entrega válida é única',async()=>{
+  const job=await create(a);
+  const task=await worker.claim('privado');
+  assert.equal(await worker.finish(task,true),false);
+  for(const data of [Buffer.from('<svg/>'),png.subarray(0,55),await image(1024,576),Buffer.alloc(maxUpload+1)]){
+    await assert.rejects(worker.finish(task,true,data));
+  }
+  assert.equal((await orders.summary(a)).reserved,1);
+  const tagged=await sharp(png).withMetadata().png().toBuffer();
+  const done=await Promise.all([worker.finish(task,true,tagged),worker.finish(task,true,tagged)]);
+  assert.equal(done.filter(Boolean).length,1);
+  const result=await orders.image(a,job.id);
+  assert.equal((await sharp(result).metadata()).exif,undefined);
+  await assert.rejects(orders.image(b,job.id),e=>e.status===404);
+  assert.equal((await orders.summary(a)).available,9);
+});
+
+test('WSS → agente Rust real → motor de teste → PNG privado apenas para a sessão dona', {timeout:30000},async()=>{
+  const base=(await app.getUrl())+'/api/previews';
+  const response=await fetch(base,{method:'POST',headers:{cookie:'pilot_session='+session,
+    'x-pilot':'1','content-type':'application/json','idempotency-key':randomUUID()},
+    body:JSON.stringify({...input,format:'16:9'})});
+  assert.equal(response.status,201);
+  const job=await response.json();
+  assert.equal(job.mode,'image');
+  await promisify(execFile)(resolve('agent/target/debug/image-agent'+(process.platform==='win32'?'.exe':'')),['--once'],{
+    timeout:18000,env:{...process.env,AGENT_CA:ca,AGENT_TOKEN:token,AGENT_URL:wsURL,
+      ENGINE_PYTHON:process.env.TEST_PYTHON || 'python3', ENGINE_SCRIPT:resolve('tests/postgres/engine-stub.py')}
+  });
+  const path=base+'/'+job.id+'/image';
+  for(const [auth,status] of [['',401],[other,404],[session,200]]){
+    const result=await fetch(path,{headers:{cookie:'pilot_session='+auth}});
+    assert.equal(result.status,status);
+    if(status===200){
+      assert.match(result.headers.get('cache-control'),/no-store/);
+      const data=Buffer.from(await result.arrayBuffer());
+      const meta=await sharp(data).metadata();
+      assert.deepEqual([meta.width,meta.height,meta.format],[1024,576,'png']);
+      assert.deepEqual([...(await sharp(data).raw().toBuffer()).subarray(0,3)],[20,40,175]);
+    }
+  }
+});
+
+test('HTTPS no navegador móvel: criar, atribuir, ver, baixar o PNG sem recorte e sair', {timeout:35000},async()=>{
+  const {chromium}=require('@playwright/test');
+  const api=await createApp(undefined,db,true,{cert:readFileSync(cert),key:readFileSync(key)});
+  await api.listen(0,'127.0.0.1');
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined});
+  try {
+    // Certificado efêmero do servidor de testes. O agente sempre valida a CA, inclusive aqui.
+    const page=await browser.newPage({ignoreHTTPSErrors:true,viewport:{width:360,height:800},isMobile:true,hasTouch:true});
+    page.setDefaultTimeout(9500);
+    const origin=await api.getUrl();
+    await page.goto(origin);
+    await page.locator('#invitation').fill(await accounts.invite('web_c'));
+    await page.locator('#enter').click();
+    await page.locator('#prompt').fill('floresta tropical');
+    await page.getByRole('radio',{name:/9:16/}).check();
+    await page.locator('#submit').click();
+    await page.locator('#balance').filter({hasText:'1 em reserva'}).waitFor();
+    await page.reload();
+    await page.locator('#status').filter({hasText:'ordem de chegada'}).waitFor();
+    await promisify(execFile)(resolve('agent/target/debug/image-agent'+(process.platform==='win32'?'.exe':'')),['--once'],{
+      timeout:16000,env:{...process.env,AGENT_CA:ca,AGENT_TOKEN:token,AGENT_URL:wsURL,
+        ENGINE_PYTHON:process.env.TEST_PYTHON || 'python3',ENGINE_SCRIPT:resolve('tests/postgres/engine-stub.py')}
+    });
+    await page.locator('#download').waitFor();
+    const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#download').click()]);
+    const meta=await sharp(await download.path()).metadata();
+    assert.deepEqual([meta.width,meta.height,meta.format],[576,1024,'png']);
+    assert.equal(download.suggestedFilename(),'imagem.png');
+    const imageURL=await page.locator('#stage img').getAttribute('src');
+    await page.locator('#logout').click();
+    await page.locator('#gate').waitFor();
+    const denied=await page.request.get(new URL(imageURL,origin).href);
+    assert.equal(denied.status(),401);
+  } finally {await browser.close(); await api.close();}
+});
+
+test('estorno automático mesmo se a última máquina sumir e nenhuma outra conectar',async()=>{
+  const user=await accounts.require(await accounts.login(await accounts.invite('desligado')));
+  const job=await create(user);
+  for(let i=0;i<attemptsLimit;i++){
+    const current=await worker.claim('ultima');
+    assert.equal(current.id,job.id);
+    await expire(job.id);
+  }
+  const sweeps=await Promise.all([worker.refundAbandoned(),worker.refundAbandoned()]);
+  assert.equal(sweeps.reduce((a,b)=>a+b),1);
+  assert.equal((await orders.read(user,job.id)).status,'failed');
+  assert.equal((await orders.summary(user)).available,10);
+});
+
+test('dois agentes em paralelo não recebem a mesma atribuição nem misturam amostras',async()=>{
+  const sample=await new Orders(db).submit(b,input,randomUUID());
+  const job=await create(b);
+  const jobs=(await Promise.all([worker.claim('x'),worker.claim('y')])).filter(Boolean);
+  assert.equal(jobs.length,1);
+  assert.equal(jobs[0].id,job.id);
+  const demo=await worker.claim();
+  assert.equal(demo.id,sample.id);
+  await worker.finish(demo,true);
+  await worker.finish(jobs[0],false);
+  await assert.rejects(orders.image(b,sample.id),e=>e.status===404);
+});

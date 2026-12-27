@@ -5,7 +5,7 @@ import { parseRequest, type Format, type Preview, type AccountSummary } from '..
 const price = 1; // Unidade fictícia, sem conversão nem saque.
 const notFound = () => new NotFoundException('Pedido não encontrado.');
 const view = (job: ImageOrder): Preview => ({
-  id: job.id, mode: 'sample', format: job.format as Format, status: job.status
+  id: job.id, mode: job.engine ? 'image' : 'sample', format: job.format as Format, status: job.status
 });
 
 async function wallet(db: Prisma.TransactionClient, accountId: string) {
@@ -16,7 +16,7 @@ async function wallet(db: Prisma.TransactionClient, accountId: string) {
 }
 
 export class Orders {
-  constructor(private readonly db: PrismaClient) {}
+  constructor(private readonly db: PrismaClient, private readonly engine = false) {}
 
   async submit(accountId: string, input: unknown, key?: string) {
     const request = parseRequest(input);
@@ -38,8 +38,11 @@ export class Orders {
       if ((await wallet(tx, accountId)).available < price) {
         throw new ConflictException('Sem créditos de teste disponíveis.');
       }
+      // Serializar a emissão do ticket até o commit. A ordem é a de entrada
+      // aceita no servidor, nunca a do relógio do cliente ou de um UUID.
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(94112)`;
       const order = await tx.imageOrder.create({
-        data: { ...request, accountId, requestKey: key, cost: price }
+        data: { ...request, engine: this.engine, accountId, requestKey: key, cost: price }
       });
       await tx.creditEntry.create({ data: {
         accountId, orderId: order.id, kind: 'reserve', available: -price, reserved: price
@@ -55,12 +58,20 @@ export class Orders {
     return view(job);
   }
 
+  async image(accountId: string, id: string) {
+    const job = await this.read(accountId, id);
+    if (job.status !== 'completed' || job.mode !== 'image') throw notFound();
+    const result = await this.db.privateImage.findUnique({ where: { orderId: id } });
+    if (!result) throw notFound();
+    return Buffer.from(result.png);
+  }
+
   async summary(accountId: string): Promise<AccountSummary> {
     return this.db.$transaction(async tx => {
       const { alias } = await tx.account.findUniqueOrThrow({ where: { id: accountId }, select: { alias: true } });
       const balance = await wallet(tx, accountId);
       const recent = await tx.imageOrder.findMany({
-        where: { accountId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 10
+        where: { accountId }, orderBy: { ticket: 'desc' }, take: 10
       });
       return { alias, ...balance, recent: recent.map(job => ({
         ...view(job), createdAt: job.createdAt.toISOString(), cost: job.cost

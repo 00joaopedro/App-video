@@ -1,12 +1,17 @@
 # Plataforma
 
-Protótipo local para testar o fluxo de criação de imagens no celular. **Não gera por IA.**
-A ilustração de demonstração é fixa: a descrição não muda o desenho, só o formato muda o recorte.
-Escolha **um** modo: piloto privado B com contas e PostgreSQL local, ou demonstração A1 em memória.
-Nenhum modo usa Pix, dinheiro real, GPU, Railway ou API de IA.
+O modo escolhido no servidor determina o resultado. **A1 e B continuam sendo demonstrações de arte fixa**. O modo C usa uma fila por ordem de chegada e uma máquina autorizada, sem simular sucesso quando não há agente conectado. A integração foi testada com PNG de controle, não com pesos reais.
 
-- [Guia do projeto e decisões sobre IA, prompts e edição](docs/guia.md)
-- [Interface](apps/web) · [API](apps/api) · [Contrato comum](packages/contracts/image.ts)
+| Para testar | Comando após a preparação |
+| --- | --- |
+| A1 · exemplo em memória | `npm start` |
+| B · contas e amostra no PostgreSQL | `npm run start:pilot` |
+| C · imagem privada via agente Rust | [Preparar WSS e motor local](docs/execucao-c.md) e executar `npm run start:images` |
+
+Sem Pix, saque, hospedagem pública ou API de IA paga. Não precisa de GPU para rodar a suíte automatizada.
+
+- [Guia do projeto, prompts, edição e decisões de fila](docs/guia.md)
+- [Bancada C · ordem de chegada, agente e limites](docs/execucao-c.md)
 
 ## Piloto privado B · contas e pedidos persistentes
 
@@ -65,7 +70,7 @@ Em Linux, se necessário, inclua --with-deps na instalação do navegador. Para 
 
 ### Validar o piloto B
 
-Depois de `npm run check`, defina `TEST_DATABASE_URL` no terminal para **outro banco local descartável** em localhost ou 127.0.0.1, sem parâmetros na URL. Não use dados reais. Exemplo PowerShell:
+Para a suíte completa B/C, instale também **Rust/Cargo, Python 3 e OpenSSL 3** (veja [pré-requisitos](docs/execucao-c.md)). Depois de `npm run check`, defina `TEST_DATABASE_URL` no terminal para **outro banco local descartável** em localhost ou 127.0.0.1, sem parâmetros na URL. Não use dados reais. Exemplo PowerShell:
 
 ```powershell
 $env:TEST_DATABASE_URL = "postgresql://USUARIO:SENHA@127.0.0.1:5432/piloto_teste"

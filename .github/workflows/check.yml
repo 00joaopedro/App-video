@@ -1,9 +1,9 @@
 name: Validação
 on:
   pull_request:
-    branches: [main, feat/base-estudio]
+    branches: [main, feat/base-estudio, feat/b-pedidos]
   push:
-    branches: [main, feat/b-pedidos]
+    branches: [main, feat/c-fila]
   workflow_dispatch:
 
 permissions:
@@ -32,6 +32,10 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Agente Rust e contrato do motor local
+        run: |
+          cargo test --locked --manifest-path agent/Cargo.toml
+          python3 -m py_compile engine/render.py
       - run: npm ci
       - run: npx playwright install --with-deps chromium --only-shell
       - run: npm run check

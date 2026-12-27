@@ -19,6 +19,16 @@ const stage = element('stage');
 const download = element<HTMLButtonElement>('download');
 const key = 'sample-v1';
 let pilot = false;
+let engine = false;
+function showArt(src = '/sample.svg') {
+  for (const image of document.querySelectorAll<HTMLImageElement>('.art')) {
+    if (src) image.src = src;
+    else image.removeAttribute('src');
+    image.style.visibility = src ? 'visible' : 'hidden';
+    image.alt = src === '/sample.svg' ? 'Amostra' : 'Imagem do seu pedido';
+  }
+}
+
 let pending = false;
 let authorized = false;
 
@@ -80,6 +90,14 @@ download.onclick = async () => {
   try {
     const art = stage.querySelector('img')!;
     await art.decode();
+    if (art.src.endsWith('/image')) {
+      // Imagem privada já validada: não recortar nem reamostrar no download.
+      const link = document.createElement('a');
+      link.href = art.src;
+      link.download = 'imagem.png';
+      link.click();
+      return;
+    }
     const canvas = document.createElement('canvas');
     const [w, h] = art.dataset.format!.split(':').map(Number);
     canvas.width = w === 9 ? 576 : 1024;
@@ -128,6 +146,7 @@ async function run(previous?: string) {
   update();
   error.textContent = '';
   download.hidden = true;
+  showArt(engine ? '' : '/sample.svg');
   element('busy').hidden = false;
   element<HTMLButtonElement>('expand').disabled = true;
   status.textContent = 'Enviando…';
@@ -153,15 +172,25 @@ async function run(previous?: string) {
     }
     for (let i = 0; job.status !== 'completed'; i++) {
       if (job.status === 'failed') throw Error('Teste interrompido. O crédito foi devolvido.');
-      if (i >= 20) throw Error('Tempo excedido. Recarregue para consultar o último pedido.');
-      status.textContent = job.status === 'queued' ? 'Na fila de teste…' : 'Preparando amostra…';
-      await new Promise(resolve => setTimeout(resolve, 450));
+      if (job.mode === 'image' && i >= 90) throw Error('Pedido ainda ativo. Consulte o histórico para acompanhar. Não envie novamente.');
+      if (job.mode === 'sample' && i >= 20) throw Error('Tempo excedido. Recarregue para consultar o último pedido.');
+      status.textContent = job.mode === 'image'
+        ? (job.status === 'queued' ? 'Aguardando máquina · por ordem de chegada' : 'Gerando imagem…')
+        : (job.status === 'queued' ? 'Na fila de teste…' : 'Preparando amostra…');
+      await new Promise(resolve => setTimeout(resolve, job.mode === 'image' ? 2000 : 450));
       job = await api('/' + job.id);
     }
-    status.textContent = 'Teste concluído · ' + job.format;
+    if (job.mode === 'image') {
+      showArt('/api/previews/' + encodeURIComponent(job.id) + '/image');
+      await stage.querySelector('img')!.decode();
+      status.textContent = 'Imagem pronta · ' + job.format;
+    } else {
+      showArt();
+      status.textContent = 'Teste concluído · ' + job.format;
+    }
     download.hidden = false;
   } catch (e) {
-    status.textContent = 'Amostra';
+    status.textContent = engine ? 'Consulte seus pedidos' : 'Amostra';
     error.textContent = e instanceof TypeError || !(e instanceof Error) || e.name === 'TimeoutError'
       ? 'Sem resposta do servidor. Recarregue a página para retomar.' : e.message;
   } finally {
@@ -172,7 +201,7 @@ async function run(previous?: string) {
     }
     pending = false;
     element('busy').hidden = true;
-    element<HTMLButtonElement>('expand').disabled = false;
+    element<HTMLButtonElement>('expand').disabled = download.hidden;
     update();
   }
 }
@@ -191,6 +220,16 @@ async function init() {
     if (!res.ok) throw Error();
     const session = await res.json();
     pilot = session.pilot === true;
+    engine = pilot && session.engine === true;
+    if (engine) {
+      showArt('');
+      element('status').textContent = 'Aguardando pedido';
+      element<HTMLButtonElement>('expand').disabled = true;
+      element('cost').textContent = '1 crédito de teste por imagem · sem valor em dinheiro';
+      submit.lastChild!.textContent = 'Gerar imagem';
+      element('modeNote').textContent = 'Os pedidos são atribuídos por ordem de chegada. Você pode sair e consultar o histórico depois.';
+      element('modeHelp').textContent = 'Uma máquina autorizada processa sua descrição. Apenas sua conta pode abrir o resultado pela plataforma. Use textos fictícios.';
+    }
     if (pilot) {
       const latest = await enter(reopen);
       document.querySelector('main')!.hidden = false;

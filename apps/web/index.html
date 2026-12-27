@@ -79,13 +79,13 @@
       </label>
       <p id="cost" hidden>1 crédito de teste por amostra · sem valor em dinheiro</p>
       <button id="submit" type="submit" disabled><svg><use href="#spark"/></svg>Testar geração</button>
-      <p class="note">A simulação usa uma imagem fixa. Só o formato muda.</p>
+      <p id="modeNote" class="note">A simulação usa uma imagem fixa. Só o formato muda.</p>
       <p id="error" role="alert"></p>
     </form>
     <section class="preview" aria-label="Prévia da imagem">
       <div class="line">
         <h2 id="heading">Prévia</h2>
-        <button type="button" id="expand" aria-label="Ampliar amostra"><svg><use href="#frame"/></svg></button>
+        <button type="button" id="expand" aria-label="Ampliar imagem"><svg><use href="#frame"/></svg></button>
       </div>
       <div id="stage">
         <img class="art" src="/sample.svg" alt="Ilustração de um rio entre montanhas ao pôr do sol">
@@ -100,14 +100,14 @@
   <dialog id="help" aria-label="Modo de teste">
     <button aria-label="Fechar"><svg><use href="#close"/></svg></button>
     <h2>Modo de teste</h2>
-    <p>O pedido passa pela API local e simula uma fila. A ilustração é sempre a mesma, independentemente do texto. Não há IA, Pix ou cobrança.</p>
+    <p id="modeHelp">O pedido passa pela API local e simula uma fila. A ilustração é sempre a mesma, independentemente do texto. Não há IA, Pix ou cobrança.</p>
     <p>O botão Organizar texto ajusta espaços e pontuação. Você escolhe se aplica a sugestão.</p>
     <p id="sampleNote">O último teste fica nesta aba por até 30 minutos ou até reiniciar o servidor. Não use informações pessoais.</p>
     <p id="pilotNote" hidden>O piloto salva a descrição e o formato no notebook. Consulte os últimos dez pedidos no topo da página. Não use dados pessoais.</p>
   </dialog>
-  <dialog id="viewer" aria-label="Amostra ampliada">
+  <dialog id="viewer" aria-label="Imagem ampliada">
     <button aria-label="Fechar"><svg><use href="#close"/></svg></button>
-    <img class="art" src="/sample.svg" alt="Amostra ampliada">
+    <img class="art" src="/sample.svg" alt="Imagem ampliada">
   </dialog>
 </body>
 </html>

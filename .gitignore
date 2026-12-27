@@ -11,3 +11,12 @@ playwright-report/
 *.ckpt
 *.gguf
 .DS_Store
+agent/target/
+*.pem
+*.key
+*.pfx
+*.crt
+*.srl
+__pycache__/
+.venv/
+models/

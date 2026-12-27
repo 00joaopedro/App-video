@@ -34,7 +34,18 @@ enum OrderState {
   failed
 }
 
+model PrivateImage {
+  orderId String @id @db.Uuid
+  order ImageOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  png Bytes
+  digest String @db.Char(64)
+}
+
 model ImageOrder {
+  ticket BigInt @unique @default(autoincrement())
+  engine Boolean @default(false)
+  executor String?
+  result PrivateImage?
   id         String        @id @default(uuid()) @db.Uuid
   accountId  String        @db.Uuid
   requestKey String        @db.Uuid

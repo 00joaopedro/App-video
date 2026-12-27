@@ -14,10 +14,12 @@ const env = { ...process.env, PILOT_DB_CHECK: '1', DATABASE_URL: url.href };
 const db = new PrismaClient({ datasourceUrl: url.href });
 const run = (...args) => execFileSync(process.execPath, args, { stdio: 'inherit', env });
 try {
+  execFileSync('cargo', ['build','--locked','--manifest-path','agent/Cargo.toml'], { stdio:'inherit', env });
   const cli = require.resolve('prisma/build/index.js');
   run(cli, 'migrate', 'deploy');
   run(cli, 'migrate', 'deploy');
   run('--test', 'tests/postgres/pilot.test.cjs');
+  run('--test', 'tests/postgres/dispatch.test.cjs');
   run(require.resolve('@playwright/test/cli'), 'test', 'tests/e2e/pilot.spec.cjs');
 } finally {
   // Nome gerado localmente, não fornecido pelo operador.
