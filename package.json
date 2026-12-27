@@ -14,6 +14,7 @@
     "check": "npm run build && npm test && npm run test:e2e",
     "db:deploy": "prisma migrate deploy",
     "pilot:stats": "node --env-file-if-exists=.env dist/apps/api/pilot/metrics.js",
+    "pilot:review": "node --env-file-if-exists=.env dist/apps/api/pilot/review.js",
     "invite": "node --env-file-if-exists=.env dist/apps/api/pilot/invite.js",
     "start:pilot": "node --env-file-if-exists=.env dist/apps/api/main.js --pilot",
     "start:images": "node --env-file-if-exists=.env dist/apps/api/main.js --pilot --images",

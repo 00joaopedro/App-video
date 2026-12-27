@@ -4,7 +4,7 @@ import math
 
 TARGET = 80
 SIZES = ((768, 768), (1024, 576), (576, 1024))
-VERSION = "sdxl-fp16/offload/25/d1"
+VERSION = "sdxl-fp16/offload/25/e1"
 PROFILE_DAYS = 30
 
 
@@ -37,6 +37,9 @@ class Control:
     def __init__(self):
         self.delay = 0.0
         self.hits = self.cool = self.critical = self.missing = 0
+        self.gpu_busy = self.thermal_samples = 0
+        self.last_heat = None
+        self.min_margin = None
         self.peaks = {}
         self.samples = 0
         self.over = 0
@@ -49,6 +52,8 @@ class Control:
             return
         if not sample or not sample.valid():
             self.missing += 1
+            self.last_heat = None
+            self.cool = 0
             self.delay = 0.65
             self.reason = 'sensor_indisponivel'
             self.emergency = self.missing >= 5
@@ -67,16 +72,36 @@ class Control:
             self.emergency = True
             self.reason = 'protecao'
             return
-        pressure = usage > TARGET or not s.ac or s.heat >= s.thermal_limit - 8
-        self.hits = self.hits + 1 if pressure else 0
-        self.cool = self.cool + 1 if usage <= 72 and s.ac and s.heat <= s.thermal_limit-11 else 0
-        if self.hits >= 2 or danger:
+        # A distância ao limite da placa tem prioridade. A ocupação de CUDA não
+        # representa nem calor nem memória; não sufocar a CPU por esse sinal sozinho.
+        margin = s.thermal_limit - s.heat
+        self.min_margin = margin if self.min_margin is None else min(margin, self.min_margin)
+        rising = self.last_heat is not None and s.heat - self.last_heat >= 3 and margin <= 12
+        self.last_heat = s.heat
+        thermal = margin <= 8 or rising
+        self.thermal_samples += int(thermal)
+        busy = max(s.cpu, s.ram, s.vram)
+        self.hits = self.hits + 1 if busy > TARGET or not s.ac else 0
+        self.gpu_busy = self.gpu_busy + 1 if s.gpu > TARGET else 0
+        self.cool = self.cool + 1 if busy <= 72 and (s.gpu <= 72 or self.delay > 0.08) and s.ac and margin >= 11 and not rising else 0
+        if thermal or danger:
+            self.delay = min(0.65, self.delay + (0.20 if margin <= 4 or danger else 0.12))
+            self.cpu_cap = max(5, self.cpu_cap - 5)
+            self.reason = 'reduzido_temperatura' if thermal else 'reduzido_memoria'
+        elif self.hits >= 2:
             self.delay = min(0.65, self.delay + 0.08)
             self.cpu_cap = max(5, self.cpu_cap - 5)
-        elif self.cool >= 4:
-            self.delay = max(0.0, self.delay - 0.04)
-            self.cpu_cap = min(40, self.cpu_cap + 5)
-        self.reason = 'reduzido' if self.delay else 'normal'
+            self.reason = 'reduzido_sistema'
+        else:
+            # Uma GPU fria ainda precisa ceder tempo ao desktop, mas não cancelar
+            # nem acumular atraso sem limite só porque o kernel está ocupado.
+            floor = 0.08 if self.gpu_busy >= 2 else 0.0
+            if self.cool >= 4:
+                self.delay = max(floor, self.delay - 0.04)
+                self.cpu_cap = min(40, self.cpu_cap + 5)
+            self.delay = max(self.delay, floor)
+            self.reason = 'margem_desktop' if floor and self.delay == floor else (
+                'recuperando' if self.delay else 'normal')
 
 
 def budget(s):

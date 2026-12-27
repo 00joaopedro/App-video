@@ -67,9 +67,31 @@ def record(profile, shape, duration, before, policy, success, hard):
     track = profile['formats'].get(shape, {})
     item = dict(seconds=max(0.01,round(duration,2)), ok=success, samples=policy.samples,
                 peaks=policy.peaks, cpu_hard_cap=hard, over_target=policy.over,
+                thermal_samples=policy.thermal_samples, min_margin_c=policy.min_margin,
                 increase={n:max(0,policy.peaks.get(n,0)-getattr(before,n)) for n in ['ram','vram']})
     profile['formats'][shape] = rollup([*track.get('runs', []),item])
     write('profile.json',profile)
+
+
+def summary(profile):
+    # Apenas medições técnicas locais. Nunca exportar perfil bruto, nome da placa,
+    # caminho, fingerprint, horários, tokens ou conteúdo do pedido.
+    tables = {}
+    for fmt in FORMATS:
+        values = profile.get('formats', {}).get(fmt, {}).get('runs', [])[-30:]
+        stats = rollup(values)
+        margins = [v['min_margin_c'] for v in values if v.get('min_margin_c') is not None]
+        tables[fmt] = dict(
+            measured=len(values), completed=stats['completed'], failures=stats['failures'],
+            median_s=stats['median_s'], p95_s=stats['p95_s'], images_per_hour=stats['images_per_hour'],
+            gpu_peak_c=max((v['peaks']['heat'] for v in values if 'heat' in v.get('peaks',{})), default=None),
+            min_margin_c=min(margins, default=None),
+            thermal_samples=sum(v.get('thermal_samples',0) for v in values),
+            sampled=sum(v.get('samples',0) for v in values),
+            missing_cap=sum(not v.get('cpu_hard_cap') for v in values),
+            over_target=sum(v.get('over_target',0) for v in values))
+    return dict(scope='Janela local por formato, inclui calibração e não comprova entregas.',
+                version=VERSION, formats=tables)
 
 
 def admission(sensors, profile):
@@ -107,7 +129,8 @@ class Supervisor:
             self.bg.set_cpu(c.cpu_cap)
             try:
                 report(c.reason, delay_ms=int(c.delay*1000), cpu_limit=c.cpu_cap if self.bg.hard else None,
-                       current=sample.peaks() if sample and sample.valid() else None)
+                       current=sample.peaks() if sample and sample.valid() else None,
+                       margin_c=sample.thermal_limit-sample.heat if sample and sample.valid() else None)
             except OSError:
                 c.emergency = True
             if c.emergency or state() == "stop_now" or self.latest - self.begun > 245:
@@ -203,6 +226,12 @@ def command(args, render):
         write('mode.json',{'mode': mode})
         print(mode)
         return
+    if args == ['--summary']:
+        profile = read('profile.json')
+        if profile.get('version') != VERSION or not profile.get('calibrated'):
+            raise RuntimeError('calibração incompleta ou versão antiga')
+        print(json.dumps(summary(profile), indent=2, ensure_ascii=False))
+        return
     if args == ['--status']:
         print(json.dumps(dict(mode=state(),last=read('status.json'),profile=read('profile.json')),indent=2))
         return
@@ -213,7 +242,9 @@ def command(args, render):
         time.sleep(.5)
         sample = sensors.read()
         print(json.dumps(dict(device=sensors.hardware, current=sample.peaks() if sample else None,
-                              admission=budget(sample)),ensure_ascii=False, indent=2))
+                              admission=budget(sample),
+                              thermal_limit_c=sample.thermal_limit if sample and sample.valid() else None,
+                              margin_c=sample.thermal_limit-sample.heat if sample and sample.valid() else None),ensure_ascii=False, indent=2))
         return
     profile = read('profile.json')
     fingerprint = signature(sensors.hardware)

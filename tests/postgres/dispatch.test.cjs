@@ -335,3 +335,129 @@ test('D: relatório agregado do motor sem dados individuais e sem presumir custo
   assert.deepEqual(estimate(3,{PILOT_BRL_PER_ATTEMPT:'0.03',PILOT_ALERT_BRL:'0.10'}),{estimatedBRL:0.09,alert:false});
   assert.throws(()=>estimate(3,{PILOT_ALERT_BRL:'10'}));
 });
+
+test('E: 100 pedidos no motor via API e WSS, três formatos, reconfirmação, isolamento e relatório', {timeout:120000}, async()=>{
+  const {review,cohort}=require('../../dist/apps/api/pilot/review');
+  const {dimensions}=require('../../dist/apps/api/pilot/image');
+  await assert.rejects(review(db,'fila01'));
+  const run='e_volume01';
+  const cookies=await Promise.all(cohort(run).map(async name=>'pilot_session='+await accounts.login(await accounts.invite(name))));
+  assert.equal((await review(db,run)).technicalCheck,'pendente');
+  const url=(await app.getUrl())+'/api/previews';
+  const formats=Object.keys(dimensions);
+  const agents=Array.from({length:4},()=>randomBytes(32).toString('hex'));
+  const channel=await dispatch(db,{cert:readFileSync(cert),key:readFileSync(key),
+    agents:agents.map(k=>createHash('sha256').update(k).digest('hex')),port:0,host:'127.0.0.1'});
+  const seen=new Set();
+  async function render(secret) {
+    const ws=new WebSocket(wsURL.replace(new URL(wsURL).port,String(channel.port)),{
+      ca:readFileSync(ca),headers:{authorization:'Bearer '+secret},handshakeTimeout:5000});
+    try {
+      await once(ws,'open');
+      ws.send('ready:d1');
+      const [raw]=await once(ws,'message');
+      const job=JSON.parse(raw.toString());
+      const n=Number(job.prompt.split(' ').pop());
+      assert.ok(Number.isInteger(n)&&n>=0&&n<100&&!seen.has(n));
+      seen.add(n);
+      assert.deepEqual([job.width,job.height],dimensions[formats[n%3]]);
+      const png=await sharp({create:{width:job.width,height:job.height,channels:3,background:{r:n,g:40,b:75}}}).png().toBuffer();
+      const closed=once(ws,'close');
+      ws.send(png);
+      assert.equal((await closed)[0],1000);
+    } finally { ws.terminate(); }
+  }
+  try {
+    for(let batch=0;batch<10;batch++){
+      const jobs=await Promise.all(cookies.map(async(cookie,j)=>{
+        const index=batch*10+j;
+        const payload={method:'POST',headers:{cookie,'x-pilot':'1','content-type':'application/json',
+          'idempotency-key':randomUUID()},body:JSON.stringify({prompt:'cubo de teste '+index,format:formats[index%3]})};
+        const [first,retry]=await Promise.all([fetch(url,payload),fetch(url,payload)]);
+        assert.deepEqual([first.status,retry.status],[201,201]);
+        const job=await first.json();
+        assert.equal(job.id,(await retry.json()).id);
+        return {job,cookie,index};
+      }));
+      for(let i=0;i<10;i+=4) await Promise.all(agents.slice(0,Math.min(4,10-i)).map(render));
+      await Promise.all(jobs.map(async({job,cookie,index})=>{
+        const path=url+'/'+job.id+'/image';
+        assert.equal((await fetch(path,{headers:{cookie:cookies[(index+1)%10]}})).status,404);
+        const response=await fetch(path,{headers:{cookie}});
+        assert.equal(response.status,200);
+        const {data,info}=await sharp(Buffer.from(await response.arrayBuffer())).raw().toBuffer({resolveWithObject:true});
+        assert.deepEqual([info.width,info.height],dimensions[formats[index%3]]);
+        assert.equal(data[0],index);
+      }));
+    }
+    assert.equal(seen.size,100);
+    const report=await review(db,run);
+    assert.deepEqual(report.blockers,[]);
+    assert.deepEqual([report.orders,report.files,report.retries,report.ledgerErrors],[100,100,0,0]);
+    assert.equal(report.technicalCheck,'consistente');
+    assert.ok(report.elapsedIncludingQueue.p95_s>=report.elapsedIncludingQueue.p50_s);
+    assert.doesNotMatch(JSON.stringify(report),/cubo|volume01|prompt|token|digest|session/);
+    for(const c of cookies){
+      const user=await accounts.require(c.split('=')[1]);
+      const totals=await orders.summary(user);
+      assert.deepEqual([totals.available,totals.reserved],[0,0]);
+    }
+    // Arquivo indisponível e extrato incoerente nunca geram parecer positivo.
+    const user=await accounts.require(cookies[0].split('=')[1]);
+    const id=(await orders.summary(user)).recent[0].id;
+    await db.privateImage.delete({where:{orderId:id}});
+    await assert.rejects(db.creditEntry.updateMany({where:{orderId:id,kind:'settle'},data:{reserved:0}}));
+    const bad=await review(db,run);
+    assert.equal(bad.technicalCheck,'pendente');
+    assert.deepEqual([bad.files,bad.ledgerErrors],[99,0]);
+  } finally {channel.close();}
+});
+
+test('E: cliente móvel perde a rede, retoma sem POST e recebe a imagem gerada com a aba fechada', {timeout:48000},async()=>{
+  const {chromium}=require('@playwright/test');
+  const api=await createApp(undefined,db,true,{cert:readFileSync(cert),key:readFileSync(key)});
+  await api.listen(0,'127.0.0.1');
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined});
+  const ctx=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:360,height:780},isMobile:true,hasTouch:true});
+  try {
+    const page=await ctx.newPage();
+    const origin=await api.getUrl();
+    let posts=0;
+    ctx.on('request',req=>{if(req.method()==='POST' && req.url().endsWith('/api/previews')) posts++;});
+    await page.goto(origin);
+    const manifest=await page.request.get(new URL('/app.webmanifest',origin).href);
+    assert.equal((await manifest.json()).display,'standalone');
+    for(const n of [192,512]){
+      const icon=await page.request.get(new URL('/icon-'+n+'.png',origin).href);
+      assert.equal((await sharp(await icon.body()).metadata()).width,n);
+    }
+    await page.locator('#invitation').fill(await accounts.invite('cliente_e'));
+    await page.locator('#enter').click();
+    await page.locator('#prompt').fill('uma caixa azul');
+    await page.locator('#submit').click();
+    await page.locator('#balance').filter({hasText:'1 em reserva'}).waitFor({timeout:7000});
+    await ctx.setOffline(true);
+    await page.locator('#status').filter({hasText:'Sem rede'}).waitFor({timeout:8500});
+    await ctx.setOffline(false);
+    await page.locator('#status').filter({hasText:'Aguardando máquina'}).waitFor({timeout:8500});
+    await page.locator('#later').click();
+    await page.locator('#status').filter({hasText:'acompanhe pelo histórico'}).waitFor();
+    await page.locator('#submit:enabled').waitFor();
+    assert.equal(await page.locator('#prompt').inputValue(),'');
+    await page.close();
+    // Não há aba aberta nem JS do cliente. A API e o agente continuam.
+    await promisify(execFile)(resolve('agent/target/debug/image-agent'+(process.platform==='win32'?'.exe':'')),['--once'],{
+      timeout:16000,env:{...process.env,AGENT_CA:ca,AGENT_TOKEN:token,AGENT_URL:wsURL,
+        ENGINE_PYTHON:process.env.TEST_PYTHON || 'python3',ENGINE_SCRIPT:resolve('tests/postgres/engine-stub.py')}
+    });
+    const resumed=await ctx.newPage();
+    await resumed.goto(origin);
+    await resumed.locator('#download').waitFor({timeout:8000});
+    assert.equal(await resumed.locator('#recent button').count(),1);
+    assert.match(await resumed.locator('#balance').textContent(),/9 disponíveis.+0 em reserva/);
+    assert.equal(posts,1);
+    assert.equal(await resumed.evaluate(()=>JSON.stringify([localStorage,sessionStorage]).includes('caixa azul')),false);
+    await resumed.locator('#logout').click();
+    await resumed.locator('#gate').waitFor();
+  } finally {await browser.close();await api.close();}
+});

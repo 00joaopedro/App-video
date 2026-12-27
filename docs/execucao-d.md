@@ -1,5 +1,7 @@
 # D · Bancada privada e uso simultâneo do notebook
 
+**A [execução E](execucao-e.md) atualiza a política de carga abaixo.** Recalibrar com o código atual.
+
 **Para o fundador, não para distribuição.** Atualizar banco (backup + `npm run db:deploy`), API, agente e motor juntos; repetir `npm run build`. Não há modo de escolher o cliente. A versão C do agente não sinaliza prontidão e não deve ser usada na D. Não usar informações pessoais nem abrir portas públicas.
 
 ## O que instalar em cada aparelho
@@ -72,7 +74,7 @@ Só iniciar em máquina própria, em sessão autorizada pelo dono e após a cali
 - Na API, após build e migração, `npm run pilot:stats` mostra apenas totais dos pedidos do motor criados nas últimas 24 h e p95 de ponta a ponta dos concluídos. Estimativa opcional: definir juntos PILOT_BRL_PER_ATTEMPT e PILOT_ALERT_BRL com ponto decimal. Tenta estimar por tentativas atribuídas, inclusive as que falharam, até três por pedido. Ausência de estimativa não indica custo zero. Saída 2 ao atingir orçamento, 1 por erro. Alerta local sob demanda, sem preço comercial, cobrança ou bloqueio. Medir energia na tomada separadamente.
 - Testes sem GPU: comandos da C e `python -m unittest discover -s tests -p "test_*.py"`. Há 100 pedidos de amostra no PostgreSQL e uma sequência de 100 cargas simuladas. São experimentos distintos, não 100 renderizações reais. A CI verifica a sintaxe do PowerShell, não o comportamento da bandeja.
 
-## E0 sugerida: o que falta medir
+## E: o que ainda depende da bancada física
 
 1. Um roteiro por instalação: navegador Android e PCs leves para pedidos e download; na GPU dedicada, diagnosticar e, se compatível, calibrar. Testar tomada, retirada do carregador, uso do navegador, chamada, jogo, pausa, retomada, expiração e desconexão. Não induzir sobreaquecimento real; simular falhas críticas.
 2. Comparar a responsividade do desktop com e sem geração e registrar picos, tempo acima da meta, temperatura, leituras ausentes, suporte ao limite de CPU e potência. Ajustar a política pela medição, não pelo nome do notebook. Usar pesos e versões fixas. Se o modelo não couber, rever o modelo antes de flexibilizar proteções.

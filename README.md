@@ -15,6 +15,10 @@ Sem Pix, saque, hospedagem pública ou API de IA paga. Não precisa de GPU para 
 
 - [D · medir capacidade, controlar a carga, usar a bandeja Windows e revisar o piloto](docs/execucao-d.md)
 
+- [E · validação de imagens, temperatura, Android e critérios para F](docs/execucao-e.md)
+
+**E muda a política térmica.** Recalibre no aparelho dedicado antes de retornar à fila. O cliente pode sair após a confirmação e buscar o resultado no histórico. Isso exige que API, banco e agente estejam disponíveis para a entrega, não que o celular continue processando.
+
 **D altera o protocolo de C.** Atualize API, migrações e agente juntos. Só conectar não reserva trabalho. A máquina precisa de autorização e calibração locais. Sem uma GPU compatível, use A1/B ou os testes automatizados; o motor não assume uma capacidade fictícia.
 
 ## Piloto privado B · contas e pedidos persistentes

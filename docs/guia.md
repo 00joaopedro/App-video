@@ -72,8 +72,8 @@ Referências para implementação: [filtros do FFmpeg](https://ffmpeg.org/ffmpeg
 | B · pedidos | Contas por convite, sessões, Prisma/PostgreSQL, propriedade por usuário, carteira de teste e fila durável. Testar concorrência, indisponibilidade, saldo e retomada. |
 | C · imagem real | Agente próprio Rust por WSS, motor local separado, armazenamento privado e validação confiável. Testar celular → GPU → arquivo privado, inclusive perda da conexão. |
 | D · piloto | Métricas, privacidade, moderação, retenção, alertas de custo e teste representativo de 100 pedidos. Nenhum débito duplicado ou acesso indevido. |
-| E0 · validação integrada (proposta) | Consolidar A2/C/D em aparelhos próprios e medir 100 pedidos reais de bancada. É possível preparar roteiros e correções sem GPU; só aprovar com hardware. |
-| E · pagamentos (escopo original, separado) | Somente por nova autorização: homologação Pix, conciliação e estorno. Abertura comercial não é automática. |
+| E · validação integrada | [Bancada de imagens](execucao-e.md), telemetria térmica, uso simultâneo, retomada no celular e conferência de 100 entregas. Homologar em aparelhos próprios antes de aprovar vídeo. |
+| Futuro · pagamentos | Fora da sequência atual por decisão do fundador. Só reconsiderar depois da experiência de uso concluída e por nova autorização; não é requisito para F. |
 | F–H · vídeo | Imagem para vídeo curto, plano por cenas e exportação. Aprovar 5 s, depois 10, 20 e 30 s separadamente, medindo continuidade, custo e tempo. |
 | I–J · terceiros | Piloto independente sem dinheiro e sem conteúdo privado por padrão. Só depois considerar recompensas e saques auditados. |
 
@@ -113,4 +113,8 @@ Protocolo proposto: 10 descrições fixas em português × 3 repetições por co
 **D — código do piloto privado para revisão, não homologação física.** [Medição, proteção, fila, retenção, custos e roteiro](execucao-d.md). O agente consulta sensores antes da reserva. O Windows ganhou um protótipo de bandeja por sessão, não um instalador. Controles de CPU e limites da GPU exigem verificação no hardware; a política de 80% é adaptativa. Perfil inicial apenas para uma NVIDIA compatível. A fila mantém ordem automática e não oferece seleção por pedido.
 
 - Verificado em ambiente de teste: sequência de carga sintética, 100 amostras no banco com dez contas e quatro consumidores concorrentes em lotes, entrega duplicada rejeitada, triagem, expurgo, alerta de estimativa e fluxo WSS sintético. Não foram 100 imagens geradas por IA. Não declarar a bancada aprovada.
-- Próxima execução sugerida no mesmo PR: preparar e validar o fluxo integrado com aparelhos próprios, sem merge automático, sem implantação e sem depender de Railway. A etapa originalmente reservada para Pix continua separada e bloqueada. Não usar dados reais nem admitir processamento por terceiros.
+
+**E — validação automatizada integrada, sem homologação física.** [Roteiro, condições para F e Android](execucao-e.md). A margem até o teto térmico da GPU e a subida da temperatura são prioritárias. Uso, memória e energia continuam como proteções independentes. Rever os limites e a fluidez na máquina real; nenhuma mudança de BIOS ou controle automático de potência. Perfil novo exige recalibração.
+
+- O trabalho confirmado permanece no servidor quando o telefone perde a rede ou fecha a aba. O cliente web recebeu manifesto, ícones, retomada e opção de ver depois. Não há APK, push nem processamento local Android. Decisão futura: app cliente primeiro; testar contribuição voluntária em tarefas curtas separadamente, sem exigir disponibilidade permanente.
+- Bancada automática: 100 pedidos sintéticos do motor em dez contas e quatro conexões WSS, idempotência, três formatos, isolamento, relatório de lote e navegador móvel com queda e retorno. Não contar estes pedidos como gerações com IA. Antes de F, conferir dispositivos próprios, saídas reais, custo, latência e conforto; rever qualidade e licença. Sem merge automático ou liberação comercial.

@@ -41,7 +41,8 @@ class ResourceTests(unittest.TestCase):
         for _ in range(100):
             c.observe(replace(GOOD,gpu=100))
         self.assertFalse(c.emergency)
-        self.assertEqual(c.cpu_cap,5)
+        self.assertGreaterEqual(c.cpu_cap,20)
+        self.assertEqual(c.delay,.08)
         self.assertTrue(0 < c.delay <= .65)
         old=c.delay
         for _ in range(3):
@@ -63,6 +64,40 @@ class ResourceTests(unittest.TestCase):
             self.assertTrue(c.emergency)
             c.observe(GOOD)
             self.assertTrue(c.emergency)
+
+    def test_heat_has_priority_even_when_gpu_idle_and_hysteresis(self):
+        c=Control()
+        c.observe(replace(GOOD,heat=74,gpu=5))
+        c.observe(replace(GOOD,heat=77,gpu=5))
+        self.assertEqual(c.reason,"reduzido_temperatura")
+        self.assertEqual(c.min_margin,8)
+        self.assertGreater(c.delay,.08)
+        delay=c.delay
+        for _ in range(6):
+            c.observe(replace(GOOD,heat=76))
+        self.assertEqual(c.delay,delay)
+        for _ in range(4):
+            c.observe(GOOD)
+        self.assertLess(c.delay,delay)
+        self.assertFalse(c.emergency)
+
+    def test_fast_rise_preempts_utilization_without_triggering_stop(self):
+        c=Control()
+        c.observe(replace(GOOD,heat=69))
+        c.observe(replace(GOOD,heat=73))
+        self.assertEqual(c.thermal_samples,1)
+        self.assertGreater(c.delay,0)
+        self.assertFalse(c.emergency)
+
+    def test_cold_gpu_does_not_cancel_pressure_from_memory(self):
+        c=Control()
+        for _ in range(6):
+            c.observe(replace(GOOD,ram=91,gpu=100))
+        self.assertGreater(c.delay,.08)
+        self.assertFalse(c.emergency)
+        for _ in range(24):
+            c.observe(replace(GOOD,gpu=100))
+        self.assertEqual(c.delay,.08)
 
     def test_device_thermal_limit_takes_precedence(self):
         c=Control()
@@ -192,6 +227,22 @@ class PilotTests(unittest.TestCase):
         self.assertEqual(self.cmd('--ready'),0)
         self.sensor.hardware['driver']='novo'
         self.assertNotEqual(self.cmd('--ready'),0)
+
+    def test_local_summary_exposes_aggregate_not_private_state(self):
+        with self.assertRaises(RuntimeError):
+            self.cmd('--summary')
+        self.warm()
+        profile=g.read('profile.json')
+        controller=Control()
+        controller.observe(replace(GOOD,heat=80))
+        g.record(profile,g.FORMATS[0],54,GOOD,controller,True,True)
+        report=g.summary(g.read('profile.json'))
+        sq=report['formats'][g.FORMATS[0]]
+        self.assertEqual(sq['gpu_peak_c'],80)
+        self.assertEqual(sq['min_margin_c'],5)
+        self.assertEqual(sq['thermal_samples'],1)
+        for key in ['driverX','fingerprint','prompt','AGENT_', 'runs', 'hardware']:
+            self.assertNotIn(key,json.dumps(report))
 
     def test_calibration_invalidation(self):
         self.warm()
