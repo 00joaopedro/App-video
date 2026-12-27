@@ -1,3 +1,4 @@
+import { enter, loadAccount, preview } from './pilot.js';
 import { formats, maxPrompt, parseRequest, type Preview } from '../../packages/contracts/image.js';
 
 function element<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -17,6 +18,7 @@ const status = element('status');
 const stage = element('stage');
 const download = element<HTMLButtonElement>('download');
 const key = 'sample-v1';
+let pilot = false;
 let pending = false;
 let authorized = false;
 
@@ -96,6 +98,7 @@ download.onclick = async () => {
 };
 
 async function api(path: string, body?: string): Promise<Preview> {
+  if (pilot) return preview(path, body);
   const res = await fetch('/api/previews' + path, {
     method: body ? 'POST' : 'GET',
     headers: { 'Content-Type': 'application/json', 'x-studio-access': access.value.trim() || 'local' },
@@ -130,8 +133,16 @@ async function run(previous?: string) {
   status.textContent = 'Enviando…';
   try {
     let job = previous ? await api('/' + encodeURIComponent(previous)) : await api('', JSON.stringify(request));
-    sessionStorage.setItem(key, job.id);
-    sessionStorage.setItem('access', access.value.trim());
+    if (pilot) {
+      // A criação já foi confirmada. Uma falha no saldo não deve incentivar
+      // outro POST; continuar a acompanhar o pedido conhecido.
+      try { await loadAccount(reopen); }
+      catch (e) { if (!element('gate').hidden) throw e; }
+    }
+    else {
+      sessionStorage.setItem(key, job.id);
+      sessionStorage.setItem('access', access.value.trim());
+    }
     if (previous) {
       const options = form.querySelectorAll<HTMLInputElement>('input[type=radio]');
       for (const item of options) item.checked = item.value === job.format;
@@ -141,6 +152,7 @@ async function run(previous?: string) {
       stage.parentElement?.scrollIntoView({ block: 'nearest' });
     }
     for (let i = 0; job.status !== 'completed'; i++) {
+      if (job.status === 'failed') throw Error('Teste interrompido. O crédito foi devolvido.');
       if (i >= 20) throw Error('Tempo excedido. Recarregue para consultar o último pedido.');
       status.textContent = job.status === 'queued' ? 'Na fila de teste…' : 'Preparando amostra…';
       await new Promise(resolve => setTimeout(resolve, 450));
@@ -154,6 +166,10 @@ async function run(previous?: string) {
       ? 'Sem resposta do servidor. Recarregue a página para retomar.' : e.message;
   } finally {
     if (error.textContent) error.scrollIntoView({ block: 'nearest' });
+    if (pilot && element('gate').hidden) {
+      try { await loadAccount(reopen); }
+      catch { error.textContent ||= 'Não foi possível atualizar o saldo. Recarregue para conferir.'; }
+    }
     pending = false;
     element('busy').hidden = true;
     element<HTMLButtonElement>('expand').disabled = false;
@@ -162,11 +178,29 @@ async function run(previous?: string) {
 }
 
 form.onsubmit = event => { event.preventDefault(); void run(); };
+function reopen(id: string) {
+  if (!pending) {
+    element('stage').parentElement?.scrollIntoView({ block: 'nearest' });
+    void run(id);
+  }
+}
+
 async function init() {
   try {
     const res = await fetch('/api/session', { signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw Error();
-    const { codeRequired } = await res.json();
+    const session = await res.json();
+    pilot = session.pilot === true;
+    if (pilot) {
+      const latest = await enter(reopen);
+      document.querySelector('main')!.hidden = false;
+      authorized = true;
+      update();
+      if (latest) await run(latest);
+      return;
+    }
+    document.querySelector('main')!.hidden = false;
+    const { codeRequired } = session;
     element('pair').hidden = !codeRequired;
     access.required = codeRequired;
     access.value = sessionStorage.getItem('access') ?? '';
@@ -174,7 +208,13 @@ async function init() {
     update();
     const previous = sessionStorage.getItem(key);
     if (previous && (!codeRequired || access.value)) await run(previous);
-  } catch { error.textContent = 'Não foi possível iniciar o teste. Recarregue a página.'; }
+  } catch {
+    if (element('gate').hidden) {
+      element('gate').hidden = false;
+      element('signin').hidden = true;
+      element('notice').textContent = 'Não foi possível iniciar o teste. Recarregue a página.';
+    }
+  }
 }
 update();
 void init();

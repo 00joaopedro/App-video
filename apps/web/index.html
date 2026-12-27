@@ -27,7 +27,30 @@
       <button id="about" type="button"><span class="dot"></span>Modo de teste <span class="info">i</span></button>
     </div>
   </header>
-  <main>
+  <section id="gate" aria-labelledby="welcome" hidden>
+    <form id="signin">
+      <h1 id="welcome">Acesso por convite</h1>
+      <p>Use o código individual do notebook para entrar no teste privado.</p>
+      <label for="invitation">Código de uso único</label>
+      <input id="invitation" type="password" autocomplete="off" required maxlength="48" spellcheck="false">
+      <button id="enter" type="submit">Entrar</button>
+      <p id="notice" role="alert"></p>
+      <small>Não há cobrança. Se você saiu da conta, peça um novo código.</small>
+    </form>
+  </section>
+  <section id="wallet" aria-label="Conta de teste" hidden>
+    <div class="line">
+      <strong id="alias"></strong>
+      <button id="logout" type="button">Sair</button>
+    </div>
+    <div id="balance" role="status"></div>
+    <details>
+      <summary>Meus últimos pedidos</summary>
+      <p id="empty">Você ainda não fez pedidos.</p>
+      <div id="recent"></div>
+    </details>
+  </section>
+  <main hidden>
     <form id="request">
       <h1>Criar imagem</h1>
       <div class="line">
@@ -54,6 +77,7 @@
       <label id="pair" hidden>Código exibido no notebook
         <input id="access" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="16">
       </label>
+      <p id="cost" hidden>1 crédito de teste por amostra · sem valor em dinheiro</p>
       <button id="submit" type="submit" disabled><svg><use href="#spark"/></svg>Testar geração</button>
       <p class="note">A simulação usa uma imagem fixa. Só o formato muda.</p>
       <p id="error" role="alert"></p>
@@ -78,7 +102,8 @@
     <h2>Modo de teste</h2>
     <p>O pedido passa pela API local e simula uma fila. A ilustração é sempre a mesma, independentemente do texto. Não há IA, Pix ou cobrança.</p>
     <p>O botão Organizar texto ajusta espaços e pontuação. Você escolhe se aplica a sugestão.</p>
-    <p>O último teste fica nesta aba por até 30 minutos ou até reiniciar o servidor. Não use informações pessoais.</p>
+    <p id="sampleNote">O último teste fica nesta aba por até 30 minutos ou até reiniciar o servidor. Não use informações pessoais.</p>
+    <p id="pilotNote" hidden>O piloto salva a descrição e o formato no notebook. Consulte os últimos dez pedidos no topo da página. Não use dados pessoais.</p>
   </dialog>
   <dialog id="viewer" aria-label="Amostra ampliada">
     <button aria-label="Fechar"><svg><use href="#close"/></svg></button>

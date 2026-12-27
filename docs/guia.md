@@ -28,7 +28,7 @@ O refinador e o planejador devem ser isolados por tarefa, contexto e contrato de
 
 ### Contrato de refino futuro
 
-1. Guardar original sem alteração, separadamente da versão de trabalho, com acesso do titular e prazo de retenção. Neste protótipo não há banco de prompts.
+1. Guardar original sem alteração, separadamente da versão de trabalho, com acesso do titular e prazo de retenção. A1 não persiste prompts; B salva o texto enviado, ainda sem versionar a edição.
 2. Registrar itens protegidos: texto literal, números, nomes, cores exigidas, contagem de objetos, negativas, proporções e horários. Preservar português e as intenções; nunca traduzir trechos literais por conta própria.
 3. Retornar sugestão, lista de mudanças e dúvidas; comparar com as restrições. Se houver contradição, perguntar em vez de inventar. Cancelar deve preservar o original. Guardar versão aprovada, modelo e parâmetros para reproduzir o pedido quando houver persistência.
 4. Exemplo de teste: “2 frascos azuis, sem pessoas, preço R$ 12,90, vertical”. Aceitar luz suave como sugestão separada; rejeitar mudança de cor, número, preço ou orientação. O preço pode ficar em uma camada de texto independente.
@@ -77,7 +77,7 @@ Protocolo proposto: 10 descrições fixas em português × 3 repetições por co
 
 ### Evolução sem confundir o simulador com produção
 
-- O relógio do simulador não comprova trabalho. Substituí-lo por pedidos persistentes e tentativas exclusivas com prazo, transação e seleção concorrente no PostgreSQL. Garantir idempotência de criação, conclusão e estorno. Rejeitar conclusão vencida; reter só o resultado validado. Usar reserva e baixa em registros separados; toda correção por novo lançamento. Nunca confiar em custo ou status enviado pelo cliente.
+- O relógio do simulador não comprova trabalho. Em B, usar pedidos persistentes e tentativas exclusivas com prazo, transação e seleção concorrente no PostgreSQL. Garantir idempotência de criação, conclusão e estorno. Rejeitar conclusão vencida; reter só o resultado validado. Usar reserva e baixa em registros separados; toda correção por novo lançamento. Nunca confiar em custo ou status enviado pelo cliente.
 - Prever API e banco em rede privada, pesos versionados no executor, mídia privada fora da API, URLs breves por objeto e tentativa. Não enviar o prompt completo em logs. Não instalar agentes em outras máquinas sem autorização. Agente local com limites e interrupção pelo dono; sem tarefas arbitrárias.
 - Validação em toda entrega: identidade da tentativa, arquivo decodificável, tamanho, resolução e integridade independente. Hash não comprova correspondência ao pedido. Em vídeo verificar duração, quadros e transições. Depois: tarefas de controle, amostragem, quarentena e revisão humana. Bloquear execução remunerada do pedido próprio desde o primeiro caso; máquinas internas não criam saldo sacável. Não punir por IP ou semelhança visual isolados.
 - Preço de R$ 0,05/imagem é hipótese dos anexos, não tarifa. Medir custos por entrega aceita incluindo esperas, tentativas, energia, taxas e armazenamento. Separar despesas fixas de variáveis e recompensa externa de custo próprio. Rede pública, agentes de terceiros, aluguel de GPU e vídeos longos não serão ativados por data.
@@ -86,4 +86,12 @@ Protocolo proposto: 10 descrições fixas em português × 3 repetições por co
 
 **A1 — implementada para revisão.** Testes locais de API/contrato e navegador em tela estreita e desktop. Não testado em Android físico nem em GPU. Sem postagem de prompts em serviços externos. Para testar, seguir o [README](../README.md).
 
-**Próximo passo:** validar no Android e preparar A2 na mesma branch, sem substituir o simulador por uma alegação de IA real. Critérios mínimos: relatório da máquina-alvo e imagem gerada pelo motor selecionado, com tempo e memória medidos. Pendências de conta individual, créditos, fila durável, modelo de linguagem, geração real e vídeo não fazem parte de A1.
+**B — implementada para revisão, sem exigir a bancada A2.** PR separado sobre a base A1. Os modos antigos continuam disponíveis explicitamente. O piloto exige PostgreSQL e usa a mesma ilustração fixa, não um modelo. [Instalação e testes](../README.md). Sem deploy, Railway ou pagamentos.
+
+- Operador emite um convite individual (24 h, uso único) pelo terminal. Sessão de até 12 h em cookie HttpOnly e SameSite estrito; reemitir revoga o acesso anterior, preservando a conta. Banco guarda resumos dos códigos, não os códigos. Sem cadastro aberto. Somente rede de teste confiável; não há TLS no modo LAN.
+- Saldo inicial de 10 unidades fictícias por conta. A API determina dono, custo e estado. Um pedido reserva uma unidade em transação com a criação. A mesma chave e conteúdo na mesma conta retomam o pedido, inclusive com saldo esgotado. Conteúdo diferente com a mesma chave é conflito. A interface mostra os 10 pedidos mais recentes.
+- Executor interno reserva uma tentativa por 30 s; após queda, o pedido pode ser retomado. Só o token vigente pode concluir. Após três tentativas vencidas, a próxima coleta encerra e estorna. Não há endpoint para o cliente definir o resultado. A baixa confirma **apenas o fluxo de amostra**. Antes de aceitar imagens reais, exigir armazenamento privado e validação independente.
+- Testes automatizados: regressão A1, convites e sessões, acesso entre contas, reenvio, corrida pelo último crédito, reversão de transação, vencimento e troca de tentativa, conclusão contra estorno, retomada e navegador em duas dimensões. PostgreSQL local descartável; nenhum teste com dados de usuários.
+- Limites: texto do pedido persistido sem política automática de descarte. Usar só exemplos fictícios. Antes de acesso externo: HTTPS, proteção contra abuso, retenção e remoção, revisão de acesso, recuperação e validação em aparelhos físicos. Não há saldo real, Pix ou saque.
+
+**Próximo passo sugerido:** validar A1/B nos Android e notebooks do fundador. A2 continua pendente até medir a máquina dedicada. É possível preparar o contrato de C sem GPU, mas não aprovar geração real sem o teste da bancada e a entrega privada ponta a ponta. Concentrar a validação manual geral antes de E não substitui os testes automatizados por execução. A etapa E continua condicionada a nova autorização.

@@ -2,12 +2,35 @@
 
 Protótipo local para testar o fluxo de criação de imagens no celular. **Não gera por IA.**
 A ilustração de demonstração é fixa: a descrição não muda o desenho, só o formato muda o recorte.
-Não usa créditos, Pix, APIs de IA, banco ou serviços de nuvem. Acesso por conta ainda não existe.
+Escolha **um** modo: piloto privado B com contas e PostgreSQL local, ou demonstração A1 em memória.
+Nenhum modo usa Pix, dinheiro real, GPU, Railway ou API de IA.
 
 - [Guia do projeto e decisões sobre IA, prompts e edição](docs/guia.md)
 - [Interface](apps/web) · [API](apps/api) · [Contrato comum](packages/contracts/image.ts)
 
-## Rodar no notebook (Node.js 24.x com npm e Git)
+## Piloto privado B · contas e pedidos persistentes
+
+Use Node.js 24.x com npm, Git e PostgreSQL 16 em um notebook. Os celulares só precisam do navegador.
+Crie um banco vazio chamado `piloto` com um usuário local autorizado a criar as tabelas.
+Na raiz do projeto, copie `.env.example` para `.env` (PowerShell: `Copy-Item .env.example .env`).
+Preencha a URL com os dados do banco, codificando caracteres especiais da senha para URL. Não compartilhe o arquivo.
+
+```sh
+npm ci
+npm run build
+npm run db:deploy
+npm run invite -- dono01
+npm run start:pilot
+```
+
+1. Abra http://127.0.0.1:3000 no notebook e use o convite impresso no terminal. Para Android, em vez do último comando, use `npm run start:pilot -- --lan` e abra o endereço Wi-Fi mostrado pelo terminal. Use apenas os próprios aparelhos, na mesma rede privada de confiança. HTTP não protege o tráfego contra interceptação. Não abra portas na internet.
+2. O convite expira em 24 h e só pode ser usado uma vez. A sessão dura até 12 h. Para trocar de aparelho ou entrar novamente, em outro terminal execute `npm run invite -- dono01`. **O mesmo apelido invalida o convite e a sessão anteriores**, sem repor créditos. Não é necessário emitir convite a cada reinício. Apelido: 3–32 caracteres, primeira letra de a–z, demais letras, números, _ ou -.
+3. Confira o saldo e os dez pedidos mais recentes. Use um texto fictício: o piloto grava a descrição enviada no PostgreSQL, sem exclusão automática nesta etapa. Uma conta recebe 10 créditos de teste uma única vez. Cada amostra reserva 1; conclusão consome a reserva e falha definitiva a devolve. Nenhum crédito tem valor monetário.
+4. Pare com Ctrl+C e reinicie no mesmo endereço. Confira o histórico e o saldo. Se perder a resposta de um envio, confira o histórico antes de criar outro; a mesma tentativa na página reutiliza a chave, mas recarregar e fazer um novo envio pode criar outro pedido.
+
+Sem banco configurado, o piloto não inicia. **npm start e npm run start:lan iniciam somente a demonstração abaixo**, nunca o piloto.
+
+## Demonstração A1 sem banco · notebook (Node.js 24.x com npm e Git)
 
 No terminal, na raiz do projeto:
 
@@ -20,7 +43,7 @@ npm start
 Abra http://127.0.0.1:3000 no próprio notebook. Troque a porta com a variável PORT se necessário.
 Para encerrar, pressione Ctrl+C. Refaça o build depois de editar arquivos.
 
-## Testar no Android
+## Demonstração A1 · testar no Android
 
 1. No notebook e celular, use **a mesma rede privada de confiança**, sem isolamento entre dispositivos.
 2. Depois do build, pare o processo local e execute `npm run start:lan`. O terminal mostra os endereços e o código temporário compartilhado. Escolha o IPv4 da rede Wi-Fi (confirme com ipconfig). Se necessário, permita o aplicativo apenas na rede privada do Windows.
@@ -40,7 +63,18 @@ npm run check
 
 Em Linux, se necessário, inclua --with-deps na instalação do navegador. Para usar Chromium já instalado, defina CHROMIUM_PATH apontando para o executável. A validação compila os dois projetos, executa os testes com Node e abre Chromium com dois tamanhos de tela. A porta 3131 precisa estar livre. O workflow em .github/workflows/check.yml usa uma instalação limpa. Testes simulados não aprovam Android físico, velocidade da GPU ou qualidade de IA.
 
-## Limites do protótipo
+### Validar o piloto B
+
+Depois de `npm run check`, defina `TEST_DATABASE_URL` no terminal para **outro banco local descartável** em localhost ou 127.0.0.1, sem parâmetros na URL. Não use dados reais. Exemplo PowerShell:
+
+```powershell
+$env:TEST_DATABASE_URL = "postgresql://USUARIO:SENHA@127.0.0.1:5432/piloto_teste"
+npm run test:db
+```
+
+O usuário de teste precisa poder criar e remover schemas. O teste cria um schema aleatório, aplica as migrações duas vezes, verifica API, concorrência, saldo e navegador, e remove o schema ao final. A CI usa um PostgreSQL temporário, não o banco do piloto.
+
+## Limites da demonstração A1
 
 - GET /health e GET /api/session identificam o modo de teste e a necessidade do código.
 - POST /api/previews aceita apenas prompt (até 1.200 unidades UTF-16, não vazio) e format (1:1, 16:9 ou 9:16); GET /api/previews/:id consulta o estado. A UI envia o cabeçalho x-studio-access. Em modo local o valor é local; não é autenticação de produção.

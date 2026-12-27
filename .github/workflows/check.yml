@@ -1,9 +1,9 @@
 name: Validação
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/base-estudio]
   push:
-    branches: [main]
+    branches: [main, feat/b-pedidos]
   workflow_dispatch:
 
 permissions:
@@ -13,6 +13,17 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: pilot_test
+          POSTGRES_PASSWORD: ci_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pilot_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,3 +35,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium --only-shell
       - run: npm run check
+      - name: PostgreSQL · migrações, concorrência e sessão privada
+        run: npm run test:db
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:ci_disposable@127.0.0.1:5432/pilot_test

@@ -6,13 +6,20 @@ export type Preview = {
   id: string;
   mode: 'sample';
   format: Format;
-  status: 'queued' | 'processing' | 'completed';
+  status: 'queued' | 'processing' | 'completed' | 'failed';
 };
 
 export function parseRequest(value: unknown): ImageRequest | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const { prompt, format } = value as Partial<ImageRequest>;
   if (Object.keys(value).length !== 2 || typeof prompt !== 'string' ||
-      !prompt.trim() || prompt.length > maxPrompt || !format || !formats.includes(format)) return null;
+      !prompt.trim() || /[\u0000\ud800-\udfff]/u.test(prompt) || prompt.length > maxPrompt || !format || !formats.includes(format)) return null;
   return { prompt: prompt.trim(), format };
 }
+
+export type AccountSummary = {
+  alias: string;
+  available: number;
+  reserved: number;
+  recent: (Preview & { createdAt: string; cost: number })[];
+};

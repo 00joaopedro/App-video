@@ -1,0 +1,79 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id          String        @id @default(uuid()) @db.Uuid
+  alias       String        @unique @db.VarChar(32)
+  inviteHash  String?       @unique
+  inviteUntil DateTime?     @db.Timestamptz
+  sessions    Session[]
+  orders      ImageOrder[]
+  entries     CreditEntry[]
+}
+
+model Session {
+  digest    String   @id
+  accountId String   @db.Uuid
+  expiresAt DateTime @db.Timestamptz
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([accountId])
+}
+
+enum OrderState {
+  queued
+  processing
+  completed
+  failed
+}
+
+model ImageOrder {
+  id         String        @id @default(uuid()) @db.Uuid
+  accountId  String        @db.Uuid
+  requestKey String        @db.Uuid
+  prompt     String        @db.VarChar(1200)
+  format     String        @db.VarChar(5)
+  cost       Int
+  status     OrderState    @default(queued)
+  attempts   Int           @default(0)
+  lease      String?       @db.Uuid
+  leaseUntil DateTime?     @db.Timestamptz
+  createdAt  DateTime      @default(now()) @db.Timestamptz
+  finishedAt DateTime?     @db.Timestamptz
+  account    Account       @relation(fields: [accountId], references: [id])
+  entries    CreditEntry[]
+
+  @@unique([accountId, requestKey])
+  @@unique([accountId, id])
+  @@index([status, createdAt, id])
+  @@index([accountId, createdAt])
+}
+
+enum EntryKind {
+  grant
+  reserve
+  settle
+  refund
+}
+
+model CreditEntry {
+  id        String      @id @default(uuid()) @db.Uuid
+  accountId String      @db.Uuid
+  orderId   String?     @db.Uuid
+  kind      EntryKind
+  available Int
+  reserved  Int
+  createdAt DateTime    @default(now()) @db.Timestamptz
+  account   Account     @relation(fields: [accountId], references: [id])
+  order     ImageOrder? @relation(fields: [accountId, orderId], references: [accountId, id])
+
+  @@unique([orderId, kind])
+  @@index([accountId, createdAt])
+}
