@@ -139,6 +139,8 @@ test('sem credencial válida, consulta por cliente ou seleção por URL não rec
 test('WSS envia só o trabalho atribuído, não permite segunda conexão nem autoriza pular por comando',async()=>{
   const first=await create(a,'mais antigo'),next=await create(b,'mais novo');
   const ws=connect();
+  await once(ws,'open');
+  ws.send('ready:d1');
   const [data]=await once(ws,'message');
   assert.deepEqual(JSON.parse(data.toString()),{prompt:'mais antigo',width:768,height:768});
   await assert.rejects(once(connect(),'open'));
@@ -258,4 +260,78 @@ test('dois agentes em paralelo não recebem a mesma atribuição nem misturam am
   await worker.finish(demo,true);
   await worker.finish(jobs[0],false);
   await assert.rejects(orders.image(b,sample.id),e=>e.status===404);
+});
+
+test('D: conectar sem disponibilidade não reserva, não consome tentativa nem entrega prompt',async()=>{
+  const id=await accounts.require(await accounts.login(await accounts.invite('carga_d')));
+  const job=await create(id);
+  for(const signal of [null, JSON.stringify({ready:true,format:'1:1'}),'ready:d1?next']){
+    const ws=connect();
+    await once(ws,'open');
+    const closed=once(ws,'close');
+    if(signal) ws.send(signal);
+    else { await new Promise(done=>setTimeout(done,120)); ws.close(); }
+    await closed;
+    const row=await db.imageOrder.findUniqueOrThrow({where:{id:job.id}});
+    assert.deepEqual([row.status,row.attempts,row.executor],['queued',0,null]);
+  }
+  const ws=connect();
+  await once(ws,'open');
+  ws.send('ready:d1');
+  await once(ws,'message');
+  ws.send(png);
+  await once(ws,'close');
+  assert.equal((await orders.read(id,job.id)).status,'completed');
+});
+
+test('D: triagem e limite antes da reserva; reenvio legítimo mesmo com três pendentes',async()=>{
+  const user=await accounts.require(await accounts.login(await accounts.invite('limite_d')));
+  for(const request of ['abc@example.org','cpf: 123.456.789-01','https://example.org','token: segredo']){
+    await assert.rejects(create(user,request),e=>e.status===400);
+  }
+  assert.equal((await orders.summary(user)).available,10);
+  const key=randomUUID();
+  const first=await orders.submit(user,input,key);
+  await Promise.all([create(user),create(user)]);
+  await assert.rejects(create(user),e=>e.status===409);
+  assert.equal((await orders.submit(user,input,key)).id,first.id);
+  assert.equal((await orders.summary(user)).reserved,3);
+  for(let i=0;i<3;i++) await worker.finish(await worker.claim('d1'),false);
+});
+
+test('D: expurgo remove texto e arquivo, não apaga saldo, não mexe na fila nem duplica cobrança',async()=>{
+  const {purge}=require('../../dist/apps/api/pilot/care');
+  const user=await accounts.require(await accounts.login(await accounts.invite('prazo_d')));
+  const key=randomUUID();
+  const first=await orders.submit(user,input,key);
+  await worker.finish(await worker.claim('d1'),true,png);
+  const next=await create(user);
+  assert.equal(await purge(db),0);
+  await db.imageOrder.update({where:{id:first.id},data:{createdAt:new Date(0),finishedAt:new Date(1000)}});
+  assert.equal(await purge(db),1);
+  assert.equal(await purge(db),0);
+  assert.equal((await orders.read(user,first.id)).expired,true);
+  assert.equal((await db.imageOrder.findUniqueOrThrow({where:{id:first.id}})).prompt,'[expirado]');
+  await assert.rejects(orders.image(user,first.id),e=>e.status===404);
+  await assert.rejects(orders.submit(user,input,key),e=>e.status===409);
+  assert.equal((await orders.summary(user)).available,8);
+  assert.equal((await orders.read(user,next.id)).status,'queued');
+  await worker.finish(await worker.claim('d1'),false);
+});
+
+test('D: relatório agregado do motor sem dados individuais e sem presumir custo zero',async()=>{
+  const {stats,estimate}=require('../../dist/apps/api/pilot/metrics');
+  const user=await accounts.require(await accounts.login(await accounts.invite('metrica_d')));
+  const summary=await stats(db,{});
+  assert.equal(summary.estimatedBRL,null);
+  const job=await create(user);
+  const attempt=await worker.claim('medicao');
+  await worker.finish(attempt,true,png);
+  const report=await stats(db,{PILOT_BRL_PER_ATTEMPT:'0.03',PILOT_ALERT_BRL:'0.03'});
+  assert.equal(report.attempts,summary.attempts+1);
+  assert.equal(report.completed,summary.completed+1);
+  assert.equal(report.alert,true);
+  for(const data of [job.id,user,input.prompt,'medicao']) assert.ok(!JSON.stringify(report).includes(data));
+  assert.deepEqual(estimate(3,{PILOT_BRL_PER_ATTEMPT:'0.03',PILOT_ALERT_BRL:'0.10'}),{estimatedBRL:0.09,alert:false});
+  assert.throws(()=>estimate(3,{PILOT_ALERT_BRL:'10'}));
 });

@@ -2,10 +2,12 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { PrismaClient, type ImageOrder, type Prisma } from '@prisma/client';
 import { parseRequest, type Format, type Preview, type AccountSummary } from '../../../packages/contracts/image';
 
+import { screen } from './care';
+
 const price = 1; // Unidade fictícia, sem conversão nem saque.
 const notFound = () => new NotFoundException('Pedido não encontrado.');
 const view = (job: ImageOrder): Preview => ({
-  id: job.id, mode: job.engine ? 'image' : 'sample', format: job.format as Format, status: job.status
+  ...(job.purgedAt && { expired: true }), id: job.id, mode: job.engine ? 'image' : 'sample', format: job.format as Format, status: job.status
 });
 
 async function wallet(db: Prisma.TransactionClient, accountId: string) {
@@ -30,10 +32,18 @@ export class Orders {
       const where = { accountId_requestKey: { accountId, requestKey: key } };
       const existing = await tx.imageOrder.findUnique({ where });
       if (existing) {
-        if (existing.prompt !== request.prompt || existing.format !== request.format) {
+        if (existing.purgedAt || existing.prompt !== request.prompt || existing.format !== request.format) {
           throw new ConflictException('Esta chave já identifica outro pedido.');
         }
         return view(existing);
+      }
+      if (this.engine) {
+        screen(request.prompt);
+        // 10 unidades fictícias por convite; só limitar trabalho simultâneo no motor.
+        const active = await tx.imageOrder.count({
+          where: { accountId, engine: true, status: { in: ['queued','processing'] } }
+        });
+        if (active >= 3) throw new ConflictException('Aguarde a conclusão de um dos três pedidos ativos.');
       }
       if ((await wallet(tx, accountId)).available < price) {
         throw new ConflictException('Sem créditos de teste disponíveis.');
@@ -60,7 +70,7 @@ export class Orders {
 
   async image(accountId: string, id: string) {
     const job = await this.read(accountId, id);
-    if (job.status !== 'completed' || job.mode !== 'image') throw notFound();
+    if (job.expired || job.status !== 'completed' || job.mode !== 'image') throw notFound();
     const result = await this.db.privateImage.findUnique({ where: { orderId: id } });
     if (!result) throw notFound();
     return Buffer.from(result.png);

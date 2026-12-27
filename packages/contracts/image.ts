@@ -4,6 +4,7 @@ export type Format = typeof formats[number];
 export type ImageRequest = { prompt: string; format: Format };
 export type Preview = {
   id: string;
+  expired?: boolean;
   mode: 'sample' | 'image';
   format: Format;
   status: 'queued' | 'processing' | 'completed' | 'failed';

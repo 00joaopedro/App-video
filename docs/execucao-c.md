@@ -1,11 +1,11 @@
 # C · atribuição automática e imagem privada
 
-**Estado: integração em bancada, não aprovação de GPU.** A1 e B usam arte fixa. C só é ativada por comando explícito, sem substituição por amostra. Começar no mesmo notebook, com dados fictícios. Não habilitar terceiros, clientes reais ou vídeo. O processo só roda enquanto o dono o mantiver aberto. Para pausar, encerrar o agente com Ctrl+C. Não há botão para escolher um cliente, inspecionar ofertas, pular ou aceitar individualmente.
+**Estado: integração em bancada, não aprovação de GPU.** A1 e B usam arte fixa. C só é ativada por comando explícito, sem substituição por amostra. Começar no mesmo notebook, com dados fictícios. Não habilitar terceiros, clientes reais ou vídeo. O processo só roda enquanto o dono o mantiver aberto. Desde D, usar a pausa após entrega pelo [controle local](execucao-d.md); fechar à força pode perder a tentativa. Não há botão para escolher um cliente, inspecionar ofertas, pular ou aceitar individualmente.
 
 ## Ordem de espera
 
 1. A conta envia descrição e formato. O servidor escolhe o modo, emite a sequência de entrada no PostgreSQL e reserva o crédito na mesma transação. Reenvio idempotente não recebe outra posição. A fila considera **cada pedido**, não a idade da conta, o saldo, a máquina nem o tempo do último login. Ex.: Ana envia A, Beto envia B e Ana envia C. A primeira máquina livre recebe A e a segunda recebe B. Se B terminar antes de A, não houve inversão na distribuição.
-2. Uma credencial por máquina autorizada. Conectar ao WSS sinaliza disponibilidade; o servidor atribui automaticamente o pedido elegível mais antigo. Não há consulta de lista, parâmetro de cliente, pedido, formato ou preço. Não usar SKIP LOCKED: um bloqueio breve na linha mais antiga não pode deixar outro pedido passar à frente. Só a atribuição é serializada. Geração e salvamento podem ocorrer simultaneamente.
+2. Uma credencial por máquina autorizada. Desde D, só o sinal fixo de prontidão após diagnóstico local no WSS indica disponibilidade; o servidor atribui automaticamente o pedido elegível mais antigo. Não há consulta de lista, parâmetro de cliente, pedido, formato ou preço. Não usar SKIP LOCKED: um bloqueio breve na linha mais antiga não pode deixar outro pedido passar à frente. Só a atribuição é serializada. Geração e salvamento podem ocorrer simultaneamente.
 3. A máquina recebe só texto, largura e altura. Uma reserva dura 300 s, o processo do motor tem até 255 s, incluindo carregar pesos e gerar. Apenas o socket da tentativa recebe o arquivo de volta para validação. Trocar a conexão não permite acessar outro pedido enquanto a reserva estiver ativa. Após vencimento, o pedido volta a ser elegível com seu ticket original. Entregas atrasadas não baixam créditos. Depois de três tentativas sem resultado, uma rotina na API estorna a reserva mesmo se todas as máquinas se desconectarem. Sem agente disponível, pedidos novos permanecem na fila. Não há cancelamento manual nesta fase.
 4. No futuro, para vídeo, manter a mesma regra por trabalho executável: o servidor define compatibilidade e dependências, nunca o operador. Ex.: equipamento sem suporte a vídeo não deve bloquear a fila de imagens. **Não há geração de vídeo em C.**
 
@@ -49,6 +49,8 @@ $env:AGENT_CA = "C:\piloto\ca.pem"
 $env:ENGINE_PYTHON = "C:\piloto\.venv\Scripts\python.exe"
 $env:ENGINE_SCRIPT = (Resolve-Path .\engine\render.py).Path
 $env:MODEL_DIR = "C:\piloto\models\sdxl"
+# Antes de iniciar o agente, seguir a calibração obrigatória da D (execucao-d.md).
+# Só após aprovação e --resume, como alternativa à bandeja:
 cargo run --locked --release --manifest-path agent/Cargo.toml
 ```
 

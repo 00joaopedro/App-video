@@ -57,6 +57,7 @@ model ImageOrder {
   lease      String?       @db.Uuid
   leaseUntil DateTime?     @db.Timestamptz
   createdAt  DateTime      @default(now()) @db.Timestamptz
+  purgedAt DateTime? @db.Timestamptz
   finishedAt DateTime?     @db.Timestamptz
   account    Account       @relation(fields: [accountId], references: [id])
   entries    CreditEntry[]

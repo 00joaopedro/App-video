@@ -152,6 +152,7 @@ async function run(previous?: string) {
   status.textContent = 'Enviando…';
   try {
     let job = previous ? await api('/' + encodeURIComponent(previous)) : await api('', JSON.stringify(request));
+    if (job.expired) throw Error('O arquivo expirou após sete dias.');
     if (pilot) {
       // A criação já foi confirmada. Uma falha no saldo não deve incentivar
       // outro POST; continuar a acompanhar o pedido conhecido.
@@ -228,7 +229,7 @@ async function init() {
       element('cost').textContent = '1 crédito de teste por imagem · sem valor em dinheiro';
       submit.lastChild!.textContent = 'Gerar imagem';
       element('modeNote').textContent = 'Os pedidos são atribuídos por ordem de chegada. Você pode sair e consultar o histórico depois.';
-      element('modeHelp').textContent = 'Uma máquina autorizada processa sua descrição. Apenas sua conta pode abrir o resultado pela plataforma. Use textos fictícios.';
+      element('modeHelp').textContent = 'Uma máquina autorizada processa sua descrição. Apenas sua conta pode abrir o resultado pela plataforma. Use textos fictícios. Até três pedidos ativos por conta. Salve a imagem em até 7 dias.';
     }
     if (pilot) {
       const latest = await enter(reopen);

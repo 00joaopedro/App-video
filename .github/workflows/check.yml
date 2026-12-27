@@ -35,7 +35,15 @@ jobs:
       - name: Agente Rust e contrato do motor local
         run: |
           cargo test --locked --manifest-path agent/Cargo.toml
-          python3 -m py_compile engine/render.py
+          python3 -m py_compile engine/*.py
+          python3 -m unittest discover -s tests -p 'test_*.py'
+      - name: Análise sintática do controle do Windows
+        shell: pwsh
+        run: |
+          $issues = $null
+          $tokens = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path agent/desktop.ps1).Path, [ref]$tokens, [ref]$issues)
+          if ($issues.Count) { throw $issues[0] }
       - run: npm ci
       - run: npx playwright install --with-deps chromium --only-shell
       - run: npm run check

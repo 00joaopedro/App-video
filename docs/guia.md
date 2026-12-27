@@ -13,6 +13,13 @@ Começar toda execução lendo este documento, o README e o estado real do PR. D
 - Segunda máquina Windows 11: i5-1235U, Iris Xe integrada e 8 GB de RAM compartilhada, segundo a ficha enviada. Candidata a preparação, miniaturas e montagem, após teste. Não somar RAM compartilhada à VRAM da outra máquina.
 - Windows 10, 4 GB de RAM, i5 de 7ª geração: cliente e testes leves, sem pesos de geração. Não encaminhar dados privados a equipamento sem manutenção adequada. Nenhuma máquina foi medida ainda.
 
+### Disponibilidade e conforto (D em diante, também para vídeo)
+
+- O dono precisa poder usar a máquina normalmente. Mesma medição automática em cada instalação; não homologar por nome ou prometer a mesma capacidade. Guardar desempenho local por formato e reavaliar pressão antes de cada retirada, sem enviar telemetria pessoal ao cliente.
+- Meta de 80% separada por recurso, não média do aparelho. Dar preferência aos programas do dono. Reduzir a velocidade antes de pausar, recuperar gradualmente, evitar novas reservas sem margem. Um pico de utilização da GPU não basta para abortar. Interrupção automática só em último caso; o dono mantém a palavra final. Sem multa, perda de prioridade deliberada ou débito duplicado. Ainda há prazo e tentativas finitos, não há retomada de latentes.
+- Não impor alterações no driver, BIOS, limites térmicos ou energia. Consultar potência quando disponível, admitir um perfil mais conservador via ferramenta oficial do fabricante, por escolha do dono. Medir novamente. Não equiparar watts a ocupação.
+- Distribuição futura pelo site: Windows primeiro, instalador assinado com ícone e controle de sessão; inicialização automática só por opção explícita. Android primeiro como cliente (pedir, acompanhar, baixar; considerar app assinado). Processamento móvel apenas em estudo separado, visível e consentido, respeitando sistema, bateria e temperatura. Nenhum aplicativo deve exigir fechar outros programas ou desativar proteções.
+
 ## Como as IAs trabalharão
 
 **Um agente é uma função do sistema com uma tarefa e limites. Não exige um modelo exclusivo.** O agente local que conecta o notebook à fila é um programa, não o cérebro criativo. O coordenador decide quais etapas são necessárias. A interface deve separar simulação, geração real e edição. Não usar API paga ou enviar conteúdo a terceiros por padrão.
@@ -65,7 +72,8 @@ Referências para implementação: [filtros do FFmpeg](https://ffmpeg.org/ffmpeg
 | B · pedidos | Contas por convite, sessões, Prisma/PostgreSQL, propriedade por usuário, carteira de teste e fila durável. Testar concorrência, indisponibilidade, saldo e retomada. |
 | C · imagem real | Agente próprio Rust por WSS, motor local separado, armazenamento privado e validação confiável. Testar celular → GPU → arquivo privado, inclusive perda da conexão. |
 | D · piloto | Métricas, privacidade, moderação, retenção, alertas de custo e teste representativo de 100 pedidos. Nenhum débito duplicado ou acesso indevido. |
-| E · pagamentos | Somente por nova autorização: homologação Pix, conciliação e estorno. Abertura comercial não é automática. |
+| E0 · validação integrada (proposta) | Consolidar A2/C/D em aparelhos próprios e medir 100 pedidos reais de bancada. É possível preparar roteiros e correções sem GPU; só aprovar com hardware. |
+| E · pagamentos (escopo original, separado) | Somente por nova autorização: homologação Pix, conciliação e estorno. Abertura comercial não é automática. |
 | F–H · vídeo | Imagem para vídeo curto, plano por cenas e exportação. Aprovar 5 s, depois 10, 20 e 30 s separadamente, medindo continuidade, custo e tempo. |
 | I–J · terceiros | Piloto independente sem dinheiro e sem conteúdo privado por padrão. Só depois considerar recompensas e saques auditados. |
 
@@ -101,3 +109,8 @@ Protocolo proposto: 10 descrições fixas em português × 3 repetições por co
 - Testado: migração, concorrência entre máquinas e contas, reenvio, queda e retomada, bloqueio do primeiro pedido, mensagem de escolha rejeitada, prazo, estorno sem máquina conectada, saldo e entrega única. Integração HTTPS/WSS, agente Rust compilado e motor sintético, navegador móvel emulado com download de 576 × 1024, acesso negado após sair. Sem simulação de sucesso no modo C.
 - Não testado: IA com pesos reais, GPU dedicada, Windows e Android físicos, latência, qualidade visual e consumo. Não abrir a convidados externos. Como o operador da máquina pode inspecionar o processo, não há confidencialidade do texto em relação ao dono da máquina.
 - Próximo: A2 e validação C em hardware próprio. Se a GPU estiver indisponível, preparar D sem declarar C aprovada. Não ativar serviços pagos, Pix, vídeo ou terceiros sem nova autorização. Para vídeo, reutilizar a política de atribuição por antiguidade e compatibilidade técnica definida pelo servidor, sem divulgar clientes.
+
+**D — código do piloto privado para revisão, não homologação física.** [Medição, proteção, fila, retenção, custos e roteiro](execucao-d.md). O agente consulta sensores antes da reserva. O Windows ganhou um protótipo de bandeja por sessão, não um instalador. Controles de CPU e limites da GPU exigem verificação no hardware; a política de 80% é adaptativa. Perfil inicial apenas para uma NVIDIA compatível. A fila mantém ordem automática e não oferece seleção por pedido.
+
+- Verificado em ambiente de teste: sequência de carga sintética, 100 amostras no banco com dez contas e quatro consumidores concorrentes em lotes, entrega duplicada rejeitada, triagem, expurgo, alerta de estimativa e fluxo WSS sintético. Não foram 100 imagens geradas por IA. Não declarar a bancada aprovada.
+- Próxima execução sugerida no mesmo PR: preparar e validar o fluxo integrado com aparelhos próprios, sem merge automático, sem implantação e sem depender de Railway. A etapa originalmente reservada para Pix continua separada e bloqueada. Não usar dados reais nem admitir processamento por terceiros.

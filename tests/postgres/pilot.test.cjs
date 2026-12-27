@@ -231,3 +231,27 @@ test('resultado da primeira tentativa continua inválido mesmo após uma nova re
   assert.equal(await worker.finish(current,true),true);
   assert.equal((await orders.summary(id)).reserved,0);
 });
+
+test('D: 100 pedidos em 10 contas e 4 consumidores concorrentes, sem entrega ou crédito duplo', {timeout:60000}, async()=>{
+  const users=await Promise.all(Array.from({length:10},(_,i)=>account('volume_d_'+i)));
+  const pending=[];
+  for(let batch=0;batch<10;batch++){
+    const slice=await Promise.all(users.map(id=>orders.submit(id,body,randomUUID())));
+    pending.push(...slice.map(item=>item.id));
+  }
+  const ledger=await db.imageOrder.findMany({
+    where:{id:{in:pending}}, select:{id:true},orderBy:{ticket:'asc'}
+  });
+  assert.equal(ledger.length,100);
+  for(let pos=0;pos<100;pos+=4) {
+    const jobs=await Promise.all(Array.from({length:4},()=>worker.claim()));
+    assert.deepEqual(new Set(jobs.map(j=>j.id)),new Set(ledger.slice(pos,pos+4).map(j=>j.id)));
+    const done=await Promise.all(jobs.flatMap(job=>[worker.finish(job,true),worker.finish(job,true)]));
+    assert.equal(done.filter(Boolean).length,4);
+  }
+  assert.equal(await db.creditEntry.count({where:{orderId:{in:pending},kind:'settle'}}),100);
+  for(const id of users){
+    const summary=await orders.summary(id);
+    assert.deepEqual([summary.available,summary.reserved,summary.recent.length],[0,0,10]);
+  }
+});

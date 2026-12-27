@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 
+import { purge } from './care';
 import { normalize } from './image';
 import type { Format } from '../../../packages/contracts/image';
 
@@ -90,11 +91,16 @@ export class Worker {
 
   // Somente o executor interno de amostras. Nenhuma rota de conclusão pública.
   start() {
+    let nextPurge = 0;
     let nextSweep = 0;
     let stopped = false;
     let timer: NodeJS.Timeout;
     const tick = async () => {
       try {
+        if (Date.now() >= nextPurge) {
+          nextPurge = Date.now() + 60_000;
+          await purge(this.db);
+        }
         if (Date.now() >= nextSweep) {
           await this.refundAbandoned();
           nextSweep = Date.now() + 5000;

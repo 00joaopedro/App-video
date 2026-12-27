@@ -40,6 +40,23 @@ impl Job {
     }
 }
 
+#[derive(Debug, PartialEq)]
+enum Ready {
+    Available,
+    Waiting,
+    Stopped,
+}
+impl Ready {
+    fn from_code(code: Option<i32>) -> Result<Self> {
+        match code {
+            Some(0) => Ok(Self::Available),
+            Some(20) => Ok(Self::Stopped),
+            Some(21) => Ok(Self::Waiting),
+            _ => Err("Diagnóstico local indisponível".into()),
+        }
+    }
+}
+
 struct Config {
     endpoint: String,
     token: String,
@@ -76,7 +93,7 @@ impl Config {
 
     // Programa fixado pelo dono. Sem shell, sem URL ou argumentos do pedido,
     // sem repassar variáveis de sessão, banco ou autenticação ao motor.
-    fn render(&self, job: Job) -> Result<Vec<u8>> {
+    fn engine(&self) -> Command {
         let mut command = Command::new(&self.python);
         command.arg(&self.script).env_clear();
         for key in [
@@ -88,12 +105,41 @@ impl Config {
             "TMP",
             "LD_LIBRARY_PATH",
             "MODEL_DIR",
+            "AGENT_STATE",
+            "LOCALAPPDATA",
+            "CUDA_PATH",
             "CUDA_VISIBLE_DEVICES",
         ] {
             if let Some(value) = env::var_os(key) {
                 command.env(key, value);
             }
         }
+        command
+    }
+
+    // Indisponibilidade é um estado local, não uma tentativa na carteira.
+    fn availability(&self) -> Result<Ready> {
+        let mut child = self
+            .engine()
+            .arg("--ready")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let until = Instant::now() + Duration::from_secs(12);
+        while Instant::now() < until {
+            if let Some(status) = child.try_wait()? {
+                return Ready::from_code(status.code());
+            }
+            thread::sleep(Duration::from_millis(70));
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        Err("Leitura local expirou".into())
+    }
+
+    fn render(&self, job: Job) -> Result<Vec<u8>> {
+        let mut command = self.engine();
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -153,8 +199,16 @@ impl Config {
             Some(Connector::NativeTls(self.tls.clone())),
         )?;
         // Não exibir prompt nem oferecer aprovação por pedido.
-        let Message::Text(data) = ws.read()? else {
-            return Err("Atribuição".into());
+        ws.send(Message::Text("ready:d1".into()))?;
+        let data = match ws.read()? {
+            Message::Text(data) => data,
+            Message::Close(Some(frame))
+                if u16::from(frame.code) == 1000 && frame.reason.as_str() == "idle" =>
+            {
+                thread::sleep(Duration::from_secs(3));
+                return Ok(());
+            }
+            _ => return Err("Atribuição".into()),
         };
         let png = self.render(Job::parse(data.as_str())?)?;
         ws.send(Message::Binary(png.into()))?;
@@ -179,6 +233,25 @@ fn main() {
         std::process::exit(2);
     };
     loop {
+        match config.availability() {
+            Ok(Ready::Available) => {}
+            Ok(Ready::Stopped) => break,
+            Ok(Ready::Waiting) => {
+                if once {
+                    std::process::exit(21);
+                }
+                thread::sleep(Duration::from_secs(5));
+                continue;
+            }
+            Err(_) => {
+                eprintln!("Sem diagnóstico confiável. Confira --diagnose e --benchmark.");
+                if once {
+                    std::process::exit(2);
+                }
+                thread::sleep(Duration::from_secs(15));
+                continue;
+            }
+        }
         let ok = config.run().is_ok();
         if !ok {
             eprintln!("Sem confirmação. Confira conexão e motor local.");
@@ -195,6 +268,14 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn require_local_admission() {
+        assert_eq!(Ready::from_code(Some(0)).unwrap(), Ready::Available);
+        assert_eq!(Ready::from_code(Some(20)).unwrap(), Ready::Stopped);
+        assert_eq!(Ready::from_code(Some(21)).unwrap(), Ready::Waiting);
+        assert!(Ready::from_code(Some(1)).is_err());
+        assert!(Ready::from_code(None).is_err());
+    }
     #[test]
     fn only_render_parameters() {
         assert!(Job::parse(r#"{"prompt":"céu", "width":768, "height":768}"#).is_ok());

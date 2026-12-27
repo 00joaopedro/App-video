@@ -6,6 +6,8 @@ import sys
 import zlib
 
 assert "AGENT_TOKEN" not in os.environ and "DATABASE_URL" not in os.environ
+if sys.argv[1:] == ['--ready']:
+    sys.exit(0)
 job = json.load(sys.stdin)
 assert set(job) == {"width", "height", "prompt"}
 w, h = job["width"], job["height"]

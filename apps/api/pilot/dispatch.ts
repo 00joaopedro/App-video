@@ -50,14 +50,22 @@ export async function dispatch(db: PrismaClient, config: DispatchConfig) {
       });
       // Um agente desconectado não recebe outro pedido até vencer o prazo.
       // Nem mesmo uma reconexão com sua credencial altera a posição do pedido.
-      ws.on('message', invalid);
+      // O protocolo C reservava ao conectar. D aguarda uma verificação local
+      // nova e aceita um único sinal constante, sem contas, filtros ou telemetria.
+      timer = setTimeout(() => ws.terminate(), 8000);
       function invalid() { ws.terminate(); }
+      ws.once('message', (data,binary) => {
+        clearTimeout(timer);
+        ws.on('message',invalid);
+        if (binary || data.toString() !== 'ready:d1') return ws.terminate();
+        void assign();
+      });
       async function assign() {
         if (stop) return;
         try {
           const job = await worker.claim(executor);
           if (!job) {
-            if (!stop) timer = setTimeout(assign, 1000);
+            if (!stop) ws.close(1000, 'idle');
             return;
           }
           if (job.exhausted) {
@@ -86,7 +94,6 @@ export async function dispatch(db: PrismaClient, config: DispatchConfig) {
           console.error('Atribuição indisponível. Confira o banco do piloto.');
         }
       }
-      void assign();
     });
   });
   await new Promise<void>((resolve,reject) => {

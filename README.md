@@ -13,6 +13,10 @@ Sem Pix, saque, hospedagem pública ou API de IA paga. Não precisa de GPU para 
 - [Guia do projeto, prompts, edição e decisões de fila](docs/guia.md)
 - [Bancada C · ordem de chegada, agente e limites](docs/execucao-c.md)
 
+- [D · medir capacidade, controlar a carga, usar a bandeja Windows e revisar o piloto](docs/execucao-d.md)
+
+**D altera o protocolo de C.** Atualize API, migrações e agente juntos. Só conectar não reserva trabalho. A máquina precisa de autorização e calibração locais. Sem uma GPU compatível, use A1/B ou os testes automatizados; o motor não assume uma capacidade fictícia.
+
 ## Piloto privado B · contas e pedidos persistentes
 
 Use Node.js 24.x com npm, Git e PostgreSQL 16 em um notebook. Os celulares só precisam do navegador.
