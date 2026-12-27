@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+ <title>Vale do rio ao entardecer — amostra fixa</title>
+ <defs>
+  <linearGradient id="sky" x2="0" y2="1">
+   <stop stop-color="#eda073"/><stop offset=".48" stop-color="#ffcd8d"/><stop offset="1" stop-color="#ffe4b5"/>
+  </linearGradient>
+  <linearGradient id="sun" x2="0.12" y2="1">
+   <stop stop-color="#fff6cc"/><stop offset="1" stop-color="#ffdc8e"/>
+  </linearGradient>
+  <linearGradient id="lake" x2=".18" y2="1">
+   <stop stop-color="#ffdf9d"/><stop offset=".45" stop-color="#efa36a"/><stop offset="1" stop-color="#de744d"/>
+  </linearGradient>
+  <linearGradient id="ridge" x2="0.6" y2="1">
+   <stop stop-color="#457666"/><stop offset="1" stop-color="#73a088"/>
+  </linearGradient>
+  <path id="pine" d="M-2 0V-23L-23-19 -17-27 -19-26 -9-46 -15-42 -7-62 -11-60 0-100 10-62 7-64 15-43 11-45 21-24 17-26 24-18 2-23V0Z"/>
+  <g id="grove">
+   <use href="#pine" transform="scale(.65)"/>
+   <use href="#pine" transform="translate(21 -5) scale(.85)"/>
+   <use href="#pine" transform="translate(41 -2) scale(.5)"/>
+   <use href="#pine" transform="translate(54 -4) scale(.75)"/>
+   <use href="#pine" transform="translate(80 -1) scale(1.2)"/>
+  </g>
+  <filter id="paper">
+   <feTurbulence type="fractalNoise" baseFrequency=".42" numOctaves="3" stitchTiles="stitch"/>
+   <feColorMatrix type="saturate" values="0"/>
+  </filter>
+ </defs>
+ <rect width="1024" height="1024" fill="url(#sky)"/>
+ <circle cx="558" cy="354" r="165" fill="url(#sun)"/>
+ <g fill="#fff0c3" opacity=".68">
+  <path d="M0 220Q65 223 130 201T280 206L383 216 223 218 206 227H0ZM0 262Q106 253 183 261L302 269H0Z"/>
+  <path d="M1024 118Q922 135 861 169L760 187 889 183 857 197 1024 183ZM1024 247 752 281 1024 263Z"/>
+ </g>
+ <path fill="#e68c58" d="M0 438 160 291 206 329 248 298 340 392 390 358 460 423 572 478 776 348 817 363 935 209 1024 274V650H0Z"/>
+ <path fill="#c65f3d" d="M0 286 100 363 143 346 221 404 258 389 354 469 487 525 566 503 634 452 704 448 827 346 892 395 1024 342V671H0Z"/>
+ <path fill="#b65432" d="M1024 279 968 336 902 382 858 392 815 435 751 453 671 534H1024Z"/>
+ <path fill="url(#ridge)" d="M0 305Q116 345 187 423T361 494L519 572 605 535 696 492 758 486 871 427 943 426 1024 372V681H0Z"/>
+ <path fill="#38685f" d="M0 405 100 436 181 477 316 508 405 560 500 585 684 560 789 505 893 487 1024 406V723H0Z"/>
+ <path fill="url(#lake)" d="M0 582H1024V1024H0Z"/>
+ <path fill="#ffe3a1" d="M512 582H656L529 590 638 596 492 602 666 610 550 615 598 624 394 629 535 638 444 648 712 670 368 685 587 688 632 700 282 720 515 731 677 768 352 750 117 771 526 771 813 800 672 766 543 739 767 735 603 713 840 690 743 654 591 638 719 623 650 582Z" opacity=".74"/>
+ <g fill="#21534c">
+  <path d="M0 385Q102 429 149 491T308 558L553 599 286 603 0 649ZM1024 407Q897 458 814 533L621 592 1024 566Z"/>
+  <use href="#grove" transform="translate(213 565) scale(.52)"/><use href="#grove" transform="translate(802 552) scale(.7)"/>
+  <path d="M1024 510Q893 557 809 570T577 619Q728 624 867 681L1024 709Z"/>
+ </g>
+ <path fill="#ea8443" d="M0 558Q101 562 232 615T558 653Q242 707 0 801ZM1024 587 681 617 1024 677Z"/>
+ <g fill="#153f3c">
+  <path d="M0 473Q113 492 150 557T436 651Q180 662 0 719ZM1024 539 937 581 822 606 732 616 1024 701Z"/>
+  <use href="#grove" transform="translate(63 569) scale(1.32)"/><use href="#grove" transform="translate(170 620) scale(.92)"/>
+  <use href="#grove" transform="translate(823 627) scale(1.2)"/>
+  <path d="M1024 624Q934 653 733 675T538 704Q798 727 850 811L1024 867Z"/>
+ </g>
+ <path fill="#c66035" d="M0 742Q209 719 442 758T1024 921V1024H0Z"/>
+ <g fill="#0c2f31">
+  <path d="M0 618Q119 665 208 739T571 838Q736 846 862 780L1024 719V1024H0Z"/>
+  <use href="#grove" transform="translate(7 758) scale(2.3)"/>
+  <use href="#grove" transform="translate(210 795) scale(1.13)"/>
+  <use href="#grove" transform="translate(803 841) scale(2.45)"/>
+  <use href="#pine" transform="translate(966 792) scale(3.7)"/>
+  <path d="M442 291q13-3 21 7 8-17 26-16-18 6-24 24-10-11-23-15m60-30q12-1 16 6 5-13 20-12-14 5-18 20-9-10-18-14m-92-24q9-2 15 5 4-10 17-12-10 5-15 18-10-9-17-11Z"/>
+ </g>
+ <rect width="1024" height="1024" filter="url(#paper)" opacity=".19"/>
+</svg>

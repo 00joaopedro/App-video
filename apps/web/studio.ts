@@ -1,0 +1,180 @@
+import { formats, maxPrompt, parseRequest, type Preview } from '../../packages/contracts/image.js';
+
+function element<T extends HTMLElement = HTMLElement>(id: string): T {
+  const node = document.getElementById(id);
+  if (!node) throw Error(id);
+  return node as T;
+}
+const form = element<HTMLFormElement>('request');
+const prompt = element<HTMLTextAreaElement>('prompt');
+const submit = element<HTMLButtonElement>('submit');
+const access = element<HTMLInputElement>('access');
+const organize = element<HTMLButtonElement>('refine');
+const suggestion = element('suggestion');
+const proposal = element('proposal');
+const error = element('error');
+const status = element('status');
+const stage = element('stage');
+const download = element<HTMLButtonElement>('download');
+const key = 'sample-v1';
+let pending = false;
+let authorized = false;
+
+prompt.maxLength = maxPrompt;
+const labels = ['Quadrado', 'Paisagem', 'Retrato'];
+formats.forEach((value, i) => {
+  const label = document.createElement('label');
+  const input = document.createElement('input');
+  input.name = 'format';
+  input.type = 'radio';
+  input.value = value;
+  input.checked = i === 0;
+  const shape = document.createElement('span');
+  shape.className = 'shape';
+  const ratio = document.createElement('small');
+  ratio.textContent = value;
+  label.append(input, shape, labels[i], ratio);
+  element('formats').append(label);
+});
+
+function update() {
+  element('count').textContent = prompt.value.length + ' / ' + maxPrompt;
+  suggestion.hidden = true;
+  organize.disabled = !prompt.value.trim() || pending;
+  submit.disabled = pending || !authorized;
+  prompt.readOnly = pending;
+  element<HTMLButtonElement>('example').disabled = pending;
+  for (const radio of form.querySelectorAll<HTMLInputElement>('input[type=radio]')) radio.disabled = pending;
+}
+prompt.oninput = update;
+element('example').onclick = () => {
+  prompt.value = 'Um rio entre montanhas ao pôr do sol, em tons de laranja e verde, estilo pôster ilustrado.';
+  update();
+  prompt.focus();
+};
+organize.onclick = () => {
+  const cleaned = prompt.value.trim().replace(/[ \t]+/g, ' ');
+  proposal.textContent = /[.!?…]$/.test(cleaned) || cleaned.length >= maxPrompt ? cleaned : cleaned + '.';
+  suggestion.hidden = false;
+};
+element('ignore').onclick = () => { suggestion.hidden = true; prompt.focus(); };
+element('accept').onclick = () => {
+  prompt.value = proposal.textContent ?? prompt.value;
+  update();
+  prompt.focus();
+};
+
+for (const [trigger, id] of [['about', 'help'], ['expand', 'viewer']]) {
+  const dialog = element<HTMLDialogElement>(id);
+  element(trigger).onclick = () => dialog.showModal();
+  dialog.querySelector('button')!.onclick = () => dialog.close();
+}
+
+function crop(ratio: string) {
+  for (const art of document.querySelectorAll<HTMLImageElement>('.art')) art.dataset.format = ratio;
+}
+
+download.onclick = async () => {
+  try {
+    const art = stage.querySelector('img')!;
+    await art.decode();
+    const canvas = document.createElement('canvas');
+    const [w, h] = art.dataset.format!.split(':').map(Number);
+    canvas.width = w === 9 ? 576 : 1024;
+    canvas.height = h === 9 ? 576 : 1024;
+    const size = Math.min(canvas.width, canvas.height);
+    canvas.getContext('2d')!.drawImage(art, (canvas.width-size)/2, (canvas.height-size)/2, size, size, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(blob => {
+      if (!blob) { error.textContent = 'Não foi possível salvar a amostra.'; return; }
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'amostra.png';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    });
+  } catch { error.textContent = 'Não foi possível carregar a imagem. Recarregue a página.'; }
+};
+
+async function api(path: string, body?: string): Promise<Preview> {
+  const res = await fetch('/api/previews' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', 'x-studio-access': access.value.trim() || 'local' },
+    body, signal: AbortSignal.timeout(8000)
+  });
+  if (res.status === 401) {
+    sessionStorage.removeItem('access');
+    throw Error('Confira o código exibido no notebook e tente de novo.');
+  }
+  if (res.status === 404) {
+    sessionStorage.removeItem(key);
+    throw Error('Este teste expirou. Inicie outro.');
+  }
+  if (!res.ok) throw Error('Não foi possível concluir o teste. Tente novamente mais tarde.');
+  return res.json();
+}
+
+async function run(previous?: string) {
+  if (pending) return;
+  const request = parseRequest({ prompt: prompt.value, format: new FormData(form).get('format') });
+  if (!previous && !request) {
+    error.textContent = 'Escreva uma descrição para testar.';
+    prompt.focus();
+    return;
+  }
+  pending = true;
+  update();
+  error.textContent = '';
+  download.hidden = true;
+  element('busy').hidden = false;
+  element<HTMLButtonElement>('expand').disabled = true;
+  status.textContent = 'Enviando…';
+  try {
+    let job = previous ? await api('/' + encodeURIComponent(previous)) : await api('', JSON.stringify(request));
+    sessionStorage.setItem(key, job.id);
+    sessionStorage.setItem('access', access.value.trim());
+    if (previous) {
+      const options = form.querySelectorAll<HTMLInputElement>('input[type=radio]');
+      for (const item of options) item.checked = item.value === job.format;
+    }
+    crop(job.format);
+    if (!previous && matchMedia('(max-width: 800px)').matches) {
+      stage.parentElement?.scrollIntoView({ block: 'nearest' });
+    }
+    for (let i = 0; job.status !== 'completed'; i++) {
+      if (i >= 20) throw Error('Tempo excedido. Recarregue para consultar o último pedido.');
+      status.textContent = job.status === 'queued' ? 'Na fila de teste…' : 'Preparando amostra…';
+      await new Promise(resolve => setTimeout(resolve, 450));
+      job = await api('/' + job.id);
+    }
+    status.textContent = 'Teste concluído · ' + job.format;
+    download.hidden = false;
+  } catch (e) {
+    status.textContent = 'Amostra';
+    error.textContent = e instanceof TypeError || !(e instanceof Error) || e.name === 'TimeoutError'
+      ? 'Sem resposta do servidor. Recarregue a página para retomar.' : e.message;
+  } finally {
+    if (error.textContent) error.scrollIntoView({ block: 'nearest' });
+    pending = false;
+    element('busy').hidden = true;
+    element<HTMLButtonElement>('expand').disabled = false;
+    update();
+  }
+}
+
+form.onsubmit = event => { event.preventDefault(); void run(); };
+async function init() {
+  try {
+    const res = await fetch('/api/session', { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw Error();
+    const { codeRequired } = await res.json();
+    element('pair').hidden = !codeRequired;
+    access.required = codeRequired;
+    access.value = sessionStorage.getItem('access') ?? '';
+    authorized = true;
+    update();
+    const previous = sessionStorage.getItem(key);
+    if (previous && (!codeRequired || access.value)) await run(previous);
+  } catch { error.textContent = 'Não foi possível iniciar o teste. Recarregue a página.'; }
+}
+update();
+void init();

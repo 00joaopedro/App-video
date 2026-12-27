@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Plataforma</title>
+  <link rel="stylesheet" href="/studio.css">
+  <script type="module" src="/studio.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="spark" viewBox="0 0 24 24"><path d="M10 3Q10 12 2 13Q10 14 10 22Q11 14 19 13Q11 12 10 3ZM19 2v6m-3-3h6"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+    <symbol id="frame" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></symbol>
+  </svg>
+  <header>
+    <div class="bar">
+      <div class="brand">
+        <svg width="33" height="33" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="10" fill="#173e34"/>
+          <circle cx="21" cy="10" r="4" fill="#ffae68"/>
+          <path d="M5 22 12 10l4 7 3-3 8 10H5Z" fill="#d4edb5"/>
+        </svg>
+        Plataforma
+      </div>
+      <button id="about" type="button"><span class="dot"></span>Modo de teste <span class="info">i</span></button>
+    </div>
+  </header>
+  <main>
+    <form id="request">
+      <h1>Criar imagem</h1>
+      <div class="line">
+        <label for="prompt">Descrição</label>
+        <button class="small" id="example" type="button">Usar exemplo</button>
+      </div>
+      <div class="editor">
+        <textarea id="prompt" rows="5" required placeholder="Descreva a cena, as cores e o estilo que você imagina…"></textarea>
+        <div class="line tools">
+          <button type="button" id="refine" disabled><svg><use href="#spark"/></svg>Organizar texto</button>
+          <span id="count"></span>
+        </div>
+      </div>
+      <section id="suggestion" hidden>
+        <strong>Sugestão local · sem IA</strong>
+        <p id="proposal"></p>
+        <button type="button" id="accept">Aplicar</button>
+        <button type="button" id="ignore">Descartar</button>
+      </section>
+      <fieldset>
+        <legend>Formato</legend>
+        <div id="formats"></div>
+      </fieldset>
+      <label id="pair" hidden>Código exibido no notebook
+        <input id="access" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="16">
+      </label>
+      <button id="submit" type="submit" disabled><svg><use href="#spark"/></svg>Testar geração</button>
+      <p class="note">A simulação usa uma imagem fixa. Só o formato muda.</p>
+      <p id="error" role="alert"></p>
+    </form>
+    <section class="preview" aria-label="Prévia da imagem">
+      <div class="line">
+        <h2 id="heading">Prévia</h2>
+        <button type="button" id="expand" aria-label="Ampliar amostra"><svg><use href="#frame"/></svg></button>
+      </div>
+      <div id="stage">
+        <img class="art" src="/sample.svg" alt="Ilustração de um rio entre montanhas ao pôr do sol">
+        <div id="busy" hidden><span></span></div>
+      </div>
+      <div class="line bottom">
+        <span id="status" role="status">Amostra · 1:1</span>
+        <button type="button" id="download" hidden><svg><use href="#down"/></svg>Baixar PNG</button>
+      </div>
+    </section>
+  </main>
+  <dialog id="help" aria-label="Modo de teste">
+    <button aria-label="Fechar"><svg><use href="#close"/></svg></button>
+    <h2>Modo de teste</h2>
+    <p>O pedido passa pela API local e simula uma fila. A ilustração é sempre a mesma, independentemente do texto. Não há IA, Pix ou cobrança.</p>
+    <p>O botão Organizar texto ajusta espaços e pontuação. Você escolhe se aplica a sugestão.</p>
+    <p>O último teste fica nesta aba por até 30 minutos ou até reiniciar o servidor. Não use informações pessoais.</p>
+  </dialog>
+  <dialog id="viewer" aria-label="Amostra ampliada">
+    <button aria-label="Fechar"><svg><use href="#close"/></svg></button>
+    <img class="art" src="/sample.svg" alt="Amostra ampliada">
+  </dialog>
+</body>
+</html>
