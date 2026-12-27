@@ -76,3 +76,24 @@ dialog p{margin-top:16px}
   fieldset{margin:18px 0}#formats{gap:7px}#formats label{font-size:13px;padding:10px 0 7px}
   #stage{margin:6px 0}#refine{font-size:13px}
 }
+
+/* Piloto por convite */
+#gate{width:min(460px,91%);margin:9vh auto;padding:clamp(20px,4vw,36px);background:white;border:1px solid var(--rule);border-radius:22px}
+#signin{padding:0;display:grid;gap:14px}
+#signin h1{font-size:32px;margin:0}
+#invitation{min-width:0;width:100%;padding:12px;background:white;border:1px solid var(--rule);border-radius:12px}
+#enter{border-radius:12px;background:var(--green);color:white;min-height:48px}
+#notice{color:#97361f}
+#notice:empty{display:none}
+#wallet{width:min(1136px,91%);margin:20px auto 0;border:1px solid var(--rule);border-radius:18px;background:#fff;padding:10px 20px}
+#alias{overflow-wrap:anywhere;min-width:0}
+#logout,summary,#recent button{font-size:14px;color:var(--green)}
+#balance{font-size:15px;line-height:1.6}
+summary{padding:10px 0;cursor:pointer;font-weight:600}
+#recent button{display:flex;justify-content:space-between;width:100%;padding:10px 0;border-top:1px solid var(--rule);text-align:left;font-weight:500;flex-wrap:wrap}
+#recent span,#empty,#cost{font-size:13px;color:var(--muted)}
+#cost{margin-bottom:9px}
+@media(max-width:800px){
+  #wallet{max-width:540px;padding:8px 14px;margin-top:14px}
+  #gate{margin:32px auto}
+}

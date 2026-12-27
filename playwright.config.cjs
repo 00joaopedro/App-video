@@ -1,5 +1,7 @@
 const { defineConfig } = require('@playwright/test');
+const pilot = process.env.PILOT_DB_CHECK === '1';
 module.exports = defineConfig({
+  testIgnore: pilot ? [] : ['**/pilot.spec.cjs'],
   testDir: './tests/e2e',
   workers: 1,
   use: {
@@ -7,7 +9,7 @@ module.exports = defineConfig({
     launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined }
   },
   webServer: {
-    command: 'node dist/apps/api/main.js',
+    command: 'node dist/apps/api/main.js' + (pilot ? ' --pilot' : ''),
     url: 'http://127.0.0.1:3131/health',
     env: { PORT: '3131' },
     reuseExistingServer: false
