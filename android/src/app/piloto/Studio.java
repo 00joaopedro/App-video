@@ -2,6 +2,7 @@ package app.piloto;
 
 import android.app.*;
 import android.content.*;
+import android.content.ClipboardManager;
 import android.content.pm.PackageManager;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
@@ -46,12 +47,12 @@ public final class Studio extends Activity {
         setContentView(scroll);
         screen("Abrindo estúdio");
         run(() -> Vault.restore(this), saved -> {
-            if (saved == null) home();
+            if (saved == null) { if (Device.state(this).isEmpty()) home(); else deviceTest(); }
             else { api = saved; history(); }
         }, () -> { Vault.clear(this); home(); message("Peça um novo convite para reconectar."); });
     }
 
-    @Override protected void onDestroy() { io.shutdownNow(); super.onDestroy(); }
+    @Override protected void onDestroy() { refresh.removeCallbacks(update); io.shutdownNow(); super.onDestroy(); }
 
     private int dp(int n) { return Math.round(getResources().getDisplayMetrics().density*n); }
     private TextView line(String value, int size, int color) {
@@ -65,6 +66,9 @@ public final class Studio extends Activity {
     }
 
     private void screen(String title) {
+        panel = false;
+        phase = detail = clock = info = null;
+        refresh.removeCallbacks(update);
         View focused = getCurrentFocus();
         if (focused instanceof EditText) {
             getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(focused.getWindowToken(),0);
@@ -154,14 +158,11 @@ public final class Studio extends Activity {
         screen("Criar imagem");
         line("Teste o formato e o salvamento neste celular. A demonstração usa uma ilustração, sem IA ou internet.",17,GRAY);
         action("Testar sem servidor", () -> compose(false));
+        Device.check(this);
         String state = Device.state(this);
-        if (state.isEmpty()) action("Testar em segundo plano", this::deviceTest);
-        else {
-            line(state,16,TEAL);
-            if (Device.ready(this)) action("Ver teste de fundo", () -> run(() -> Device.result(this), b -> preview(b,true), null));
-            else action("Conferir teste", this::home);
-            action("Cancelar e limpar teste", () -> { Device.clear(this); home(); });
-        }
+        action(state.isEmpty() ? "Testar em segundo plano" : "Ver diagnóstico",this::deviceTest);
+        if (!state.isEmpty()) line(Trial.title(state,!Device.quick(this)),16,TEAL);
+        line("Diagnóstico local · E.1.1",14,GRAY);
         line("Para usar a fila e o histórico, conecte-se à API na sua rede privada.",16,GRAY);
         action("Conectar ao piloto", () -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 1));
@@ -188,15 +189,105 @@ public final class Studio extends Activity {
         }, () -> message("Arquivo inválido. Confira o IP privado, o certificado e a data do celular."));
     }
 
+    private boolean panel;
+    private TextView phase, detail, clock, info;
+    private final Handler refresh = new Handler(Looper.getMainLooper());
+    private final Runnable update = new Runnable() {
+        @Override public void run() {
+            if (!panel || isDestroyed()) return;
+            Device.check(Studio.this);
+            if (!Trial.active(Device.state(Studio.this))) { deviceTest(); return; }
+            showState();
+            refresh.postDelayed(this,1000);
+        }
+    };
+
+    @Override protected void onStart() {
+        super.onStart();
+        Device.screen(true);
+        Device.check(this);
+        if (panel && phase != null) { refresh.removeCallbacks(update); update.run(); }
+    }
+
+    @Override protected void onStop() {
+        if (!isChangingConfigurations()) Device.screen(false);
+        refresh.removeCallbacks(update);
+        super.onStop();
+    }
+
+    private void showState() {
+        String status = Device.state(this);
+        boolean fast = Device.quick(this);
+        long elapsed = Math.max(0,Device.age(this));
+        long limit = fast ? Trial.QUICK : Trial.QUEUE;
+        phase.setText(Trial.title(status,!fast));
+        clock.setText(Trial.DRAW.equals(status) ? "Desenho e gravação do PNG em curso" :
+            "Espera: " + elapsed/1000 + " s  /  " + limit/1000 + " s");
+        detail.setText(Trial.DRAW.equals(status) ? "Aguarde com a tela do app oculta." : Device.waitReason(this));
+        info.setText(Device.conditions(this));
+    }
+
     private void deviceTest() {
+        Device.check(this);
+        String status = Device.state(this);
+        boolean fast = Device.quick(this);
         screen("Segundo plano");
-        line("Conecte o carregador. O celular vai desenhar e compactar uma única amostra 768 × 768. Sem internet, IA ou dados de outras pessoas.",16,GRAY);
-        line("Depois de agendar, minimize o app. Volte e toque em Conferir teste. O Android decide quando iniciar, conforme bateria, espaço e estado térmico.",16,GRAY);
-        action("Agendar teste local", () -> {
-            if (Device.schedule(this)) home();
-            else message("O Android recusou o agendamento. Tente de novo mais tarde.");
-        });
-        action("Cancelar", this::home);
+        panel = true;
+        if (status.isEmpty()) {
+            line("1   Inicie o teste rápido. Não precisa de carregador ou internet.",17,INK);
+            line("2   Vá para a tela inicial do celular. Use outro app por 10 segundos sem fechar este.",17,INK);
+            line("3   Reabra o ícone Diagnóstico e confira o resultado.",17,INK);
+            action("Iniciar teste rápido", () -> { Device.start(this,true); deviceTest(); });
+            line("O teste rápido usa um serviço curto com aviso do sistema. O agendado mede a fila do Android e exige o carregador.",15,GRAY);
+            action("Testar agendamento do Android", this::queueHelp);
+            line("Uma ilustração local, sem IA. O resumo fica aqui até você apagar ou substituir. Nada é enviado automaticamente.",14,GRAY);
+            line(Device.conditions(this),14,GRAY);
+        } else if (Trial.active(status)) {
+            phase = line("",23,TEAL);
+            phase.setTypeface(Typeface.DEFAULT_BOLD);
+            clock = line("",18,INK);
+            detail = line("",17,INK);
+            info = line("",15,GRAY);
+            line("Volte pelo ícone do app. Esta tela se atualiza sozinha.",15,GRAY);
+            action("Cancelar teste", () -> { Device.cancel(this); deviceTest(); });
+            update.run();
+        } else {
+            line(Trial.title(status,!fast),22,Trial.OK.equals(status)?TEAL:INK).setTypeface(Typeface.DEFAULT_BOLD);
+            line(Device.prefs(this).getString("note",""),17,INK);
+            if (Device.ready(this)) {
+                line("Desenho e PNG: " + Trial.elapsed(Device.prefs(this).getLong("ms",-1))
+                    + "  ·  espera: " + Trial.elapsed(Device.prefs(this).getLong("wait",-1)),16,TEAL);
+            }
+            action("Copiar resumo", () -> {
+                getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Teste local",Device.report(this)));
+                message("Resumo copiado. Cole na conversa se quiser compartilhar.");
+            });
+            if (Device.ready(this)) action("Ver imagem do teste", () -> run(() -> Device.result(this), image -> preview(image,true),
+                () -> message("Imagem indisponível. O resumo foi mantido.")));
+            String report = Device.report(this);
+            line("Conteúdo do resumo",16,TEAL).setTypeface(Typeface.DEFAULT_BOLD);
+            line(report,15,GRAY).setTextIsSelectable(true);
+            line("Estado térmico não é temperatura em °C ou uso de GPU. O resumo não contém convite, conta ou descrição.",14,GRAY);
+            if (Trial.LATE.equals(status) || Trial.LOST.equals(status))
+                action("Ver informações do app", () -> startActivity(new Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))));
+            action("Repetir teste", () -> { Device.start(this,fast); deviceTest(); });
+            if (fast) action("Testar agendamento do Android",this::queueHelp);
+            else action("Fazer teste rápido", () -> { Device.start(this,true); deviceTest(); });
+            action("Apagar resultado", () -> { Device.clear(this); home(); });
+            line("Outro teste substitui este resultado. Copie o resumo antes.",14,GRAY);
+        }
+        if (!Trial.active(status)) action("Voltar ao início",this::home);
+    }
+
+    private void queueHelp() {
+        screen("Agendamento");
+        line("1   Conecte o carregador e mantenha-o conectado. Este teste depende da fila do sistema, sem serviço ativo.",16,INK);
+        line("2   Toque em Agendar e minimize o app. Deixe outro app aberto por até dois minutos.",16,INK);
+        line("3   Volte pelo ícone. Se a execução não começou dentro da janela, copie o resumo. O Android pode adiar tarefas mesmo com carga.",16,INK);
+        line(Device.conditions(this),15,GRAY);
+        action("Agendar", () -> { Device.start(this,false); deviceTest(); });
+        action("Voltar",this::deviceTest);
     }
 
     private void login(Pilot next) {

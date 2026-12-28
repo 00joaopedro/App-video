@@ -2,13 +2,31 @@
 
 **APK de teste, Android 10+ (API 29). Sem publicação, cobrança, merge ou autorização para terceiros.** A E.1 entrega o cliente nativo e um ensaio local. A E.2 é a validação física; não é preciso esperar outro PR para começar o roteiro abaixo. O navegador da E continua funcionando de forma independente.
 
-## Só com o telefone
+## E.1.1 · Diagnóstico local com Android 10+
 
-Use o APK privado de teste, não um espelho. Verifique a procedência. Não desligue as proteções do Android. Esta assinatura é de desenvolvimento, sem distribuição comercial nem cadastro de desenvolvedor. Cada ambiente gera a própria chave; uma compilação de outra origem pode não atualizar sobre a anterior. Desinstalar remove sessão, ensaio e dados privados locais, mas não apaga pedidos do servidor nem imagens já exportadas.
+O novo **Plataforma · Diagnóstico** (app.piloto.lab, versionCode 2) instala ao lado de **Plataforma · Teste** (app.piloto). Não desinstalar o antigo para executar estes testes. Sessões e resultados internos não migram. A primeira assinatura era local e não está disponível nesta bancada. Não usar uma compilação da CI para substituir a que está no celular. Não desligar proteções. Nenhuma etapa local exige rede, servidor, IA, convite ou autorização para consultar arquivos de terceiros.
 
-1. Abra **Testar sem servidor**. Tente vazio (deve ser recusado), depois informe uma cena fictícia. Crie e salve uma amostra em cada proporção: 1:1 (768 × 768), 16:9 (1024 × 576), 9:16 (576 × 1024). Confira na galeria em Imagens / Plataforma. O Android só grava ali ao tocar em salvar. É uma ilustração procedural cuja paleta varia, não uma IA, uma interpretação de texto ou um pedido na fila.
-2. Na tela inicial, escolha **Testar em segundo plano**, leia e autorize um teste. Conecte o carregador, minimize, use outro app ou bloqueie a tela e volte. Confira o teste, abra o PNG e use **Cancelar e limpar teste**. Repita cancelando antes de executar. Não force a parada do app durante o cenário normal. A espera é controlada pelo sistema; não prometa tempo máximo.
-3. Essa tarefa local faz um desenho sintético e uma compactação PNG. Requer carga, bateria e espaço suficientes. Adia o início com estado térmico moderado ou pior e não inicia em aparelho classificado pelo Android como de pouca RAM. O tempo mede o desenho e gravação, não a espera. Não é uma medição de IA, de VRAM, de pixels por segundo sustentáveis ou de temperatura em °C. O Android pode adiar, cancelar ou perder agendamentos ao reiniciar. Não há serviço permanente, desbloqueio de bateria, uso da galeria alheia ou contribuição de trabalho a terceiros.
+1. Abrir **Testar em segundo plano → Iniciar teste rápido**. Quando aparecer **Agora minimize o app**, usar o gesto Início e abrir outra aplicação por 10 s. Voltar pelo ícone Diagnóstico. A tarefa iniciada pelo dono utiliza um serviço curto em primeiro plano com aviso do sistema. O desenho só começa depois que a atividade sai de cena. Limite para minimizar: 30 s, limite interno do serviço: 45 s. Não deslizar o app para fora dos recentes, encerrar à força, abrir em janela flutuante ou usar tela dividida. Não precisa do carregador. A permissão de notificação de pedidos não é requisito para o teste.
+2. **Teste concluído** exige que a tela fique oculta desde o início até a entrega do arquivo. Se o app voltou à tela no meio, a imagem pode existir sem aprovar o teste. Ver a imagem e copiar o resumo **antes** de repetir. O teste rápido não comprova que o Android libera processamento agendado ou contínuo.
+3. Depois, com carregador, **Testar agendamento do Android → Agendar**. Minimizar e usar outro app por dois minutos. O sistema pode iniciar após 12 s, não é um prazo garantido. A janela de início da amostra é de dois minutos. O teste que chegar depois não desenha; ao voltar, a tela verifica o vencimento. O Android 14+ pode informar o motivo da espera. O cabo na tomada, sozinho, não comprova que a condição de carga da fila foi atendida. Uma espera não é reprovação automática.
+4. Cancelar uma rodada antes de minimizar. Ao reabrir, conferir que não houve falso sucesso. Limpar o teste. Se possível, repetir o teste rápido em outro Android. A UI confere o estado a cada segundo enquanto visível e ao retornar. Não deixa uma rotina permanente, não inicia no boot, não solicita isenção da economia de bateria.
+5. Validar descrição vazia e os três PNGs locais na galeria em **Testar sem servidor**: 1:1 (768 × 768), 16:9 (1024 × 576) e 9:16 (576 × 1024). O texto muda apenas a paleta de uma ilustração fixa. Não é análise de texto, inferência ou trabalho de outro usuário.
+
+### O que registrar e o que não inferir
+
+Anotar modelo, Android, versão do sistema do fabricante se conhecida e resultado. **Copiar resumo** só põe o texto visível na área de transferência. Ele inclui modelo, versão, estado do teste, espera, duração do desenho e PNG, bateria, condição de carga, indicador térmico, economia e restrição de fundo. Sem número de série, convite, sessão, rede, descrição, fotos ou upload automático. Uma amostra substitui a anterior. Apagar resultado remove o resumo e a imagem interna, não o que tiver sido copiado para fora ou salvo na galeria.
+
+A tarefa não começa abaixo de 20% de bateria, sem leitura de carga, com indicador térmico moderado ou superior ou pouca memória. O agendamento exige também carga ativa, espaço e bateria avaliados pelo Android. Não medir temperatura em graus a partir dessas categorias, nem extrapolar tempo de PNG para GPU, geração por IA ou disponibilidade 24 h. Não fazer teste de estresse. Não aprovar F por este resultado.
+
+### Como atualizar o mesmo aplicativo
+
+A assinatura local de bancada (--lab) serve apenas para avaliação e depende da área temporária. A CI usa --ci, sem devolver uma compilação de identidade diferente como atualização. Não incluir o arquivo da chave em commits, artefatos, APK, logs ou no chat.
+
+Para iniciar a sequência durável, o proprietário deve escolher uma identidade de aplicativo e guardar a chave de assinatura com cópia segura **antes** da primeira instalação desse canal. Para a variante diagnóstica, o pacote fixo é app.piloto.lab. A assinatura da cópia de bancada é diferente de uma futura chave do proprietário: elas não são intercambiáveis. Não há migração automática de uma assinatura perdida. Manter a mesma chave desde a primeira versão permanente; manter também um APK anterior autêntico fora de android/build.
+
+- Linux/WSL: JDK 21, Android SDK 36 e Build Tools 35.0.0. Crie a chave fora do repositório com keytool, protegida e com backup privado. Para PKCS12, senha da entrada e do arquivo iguais. Obtenha PILOT_KEYSTORE, PILOT_KS_PASS e PILOT_ALIAS (padrão piloto) por ambiente local seguro. Não cole a senha no histórico.
+- Primeira compilação com identidade própria: `bash android/build.sh --owner`. Para uma versão sucessora suba versionCode, atualize versionName e use `bash android/build.sh --update /caminho/versao-anterior.apk`. O script verifica assinatura de ambos, pacote idêntico, um mesmo certificado e código estritamente maior. Ele não instala, substitui nem envia arquivos para o celular. Esta política conservadora não tenta rotação de chaves.
+- A instalação manual de cada nova versão nativa pede confirmação do Android. Para reduzir trabalho, avaliar teste interno da Play Store com uma conta do proprietário e atualizações automáticas. Ainda não há publicação, instalador automático ou download de código remoto.
 
 ## Com a fila, sem GPU — amostras B por HTTPS
 
@@ -57,12 +75,14 @@ Validar instalação, negação de avisos, agendamento, cancelamento, histórico
 Linux ou WSL, bash, JDK 21, ferramentas usuais de arquivo, Android SDK: plataforma 36 e Build Tools 35.0.0 em ANDROID_HOME. Fontes Java 17 e APIs nativas (JobScheduler / JobService). Sem bibliotecas de execução externas, serviço 24 h ou ativação no boot. A dependência JSON da JVM usa hash fixado e não entra no APK.
 
 ~~~sh
-bash android/build.sh
+bash android/build.sh --lab
 bash android/tests/test.sh
+# Maven 3.9 e unzip para cenários Android 15 simulados na JVM:
+bash android/tests/scenarios.sh
 # Depois da preparação do banco local de testes (ver README), com TEST_DATABASE_URL:
 REQUIRE_ANDROID_TEST=1 npm run test:db
 # Em emulador descartável já inicializado, com adb, opcional:
 python3 android/tests/smoke.py
 ~~~
 
-O build valida assinatura, alinhamento e soma do binário. A CI empacota só o APK e sua soma no push da branch. Chave de depuração privada por ambiente, não indicada para distribuição permanente. A JVM usa o cliente Java real por TLS, incluindo certificado trocado, reenvio, proteção da sessão e leitura dos bytes PNG de controle com isolamento entre contas. Não valida decodificação Android, Keystore, notificações, aparelho físico, GPU ou IA. O smoke de interface é separado: não contar como executado sem emulador. A versão web não é o APK.
+O build valida assinatura, alinhamento e soma do binário. Os cenários Robolectric usam dependências de teste, não incluídas no APK. Verificam ciclo de vida, PNG, cancelamento, restrições e cópia; não validam física, regras do HyperOS, consumo, sensor real ou instalação. O teste de interface por adb só deve ser feito em emulador descartável. A verificação HTTPS usa PostgreSQL descartável e PNG de controle. Seguem pendentes Keystore, notificações, reconexão, GPU e IA em hardware real.

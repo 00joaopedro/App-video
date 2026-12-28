@@ -43,8 +43,10 @@ jobs:
           fi
       - name: Android · compilar, alinhar, assinar e conferir o APK
         run: |
-          bash android/build.sh
+          bash android/build.sh --ci
           bash android/tests/test.sh
+      - name: Android 15 · ciclo de vida, cancelamento, energia e resumo local
+        run: bash android/tests/scenarios.sh
       - name: Agente Rust e contrato do motor local
         run: |
           cargo test --locked --manifest-path agent/Cargo.toml
@@ -65,13 +67,4 @@ jobs:
         env:
           REQUIRE_ANDROID_TEST: "1"
           TEST_DATABASE_URL: postgresql://postgres:ci_disposable@127.0.0.1:5432/pilot_test
-      - name: APK de teste · apenas binário e soma, nunca a chave
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
-        with:
-          name: plataforma-android-${{ github.sha }}
-          path: |
-            android/build/plataforma-teste.apk
-            android/build/plataforma-teste.apk.sha256
-          retention-days: 7
-          if-no-files-found: error
+      # A chave da CI é descartável. Nunca entregá-la como atualização do piloto.

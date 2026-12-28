@@ -40,7 +40,7 @@ public final class Watch extends JobService {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
             != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
-        manager.notify(JOB, new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.icone)
+        manager.notify(JOB, new Notification.Builder(c, CHANNEL).setSmallIcon(app.piloto.lab.R.drawable.icone)
             .setContentTitle("Pedido finalizado").setContentText("Abra o histórico para conferir.")
             .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(open).build());
     }

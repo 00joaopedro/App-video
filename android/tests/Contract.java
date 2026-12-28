@@ -31,6 +31,14 @@ public class Contract {
         assert Rules.read(new ByteArrayInputStream(new byte[8193]),8193).length == 8193;
         mustFail(() -> Rules.read(new ByteArrayInputStream(new byte[8193]),8192));
         assert Rules.terminal("completed") && Rules.terminal("failed") && !Rules.terminal("processing") && !Rules.terminal("queued");
+        assert Trial.verdict(true,true,true).equals(Trial.OK);
+        for (int mask=0;mask<7;mask++) assert Trial.verdict((mask&1)!=0,(mask&2)!=0,(mask&4)!=0).equals(Trial.VISIBLE);
+        assert Trial.active(Trial.WAIT) && Trial.active(Trial.DRAW) && !Trial.active(Trial.OK);
+        assert !Trial.guard(19,0,false).isEmpty() && !Trial.guard(-1,0,false).isEmpty();
+        assert Trial.guard(20,1,false).isEmpty() && !Trial.guard(69,2,false).isEmpty();
+        assert !Trial.guard(69,0,true).isEmpty();
+        assert Trial.elapsed(320).equals("320 ms");
+        assert Trial.elapsed(1550).equals("1,5 s");
         System.out.println("Contrato local: OK");
         if (args.length == 0) return;
         Scanner in = new Scanner(System.in);

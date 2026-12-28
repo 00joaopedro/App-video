@@ -9,89 +9,233 @@ import java.io.*;
 import java.util.UUID;
 import java.util.concurrent.*;
 
-// Uma única amostra sintética. Sem rede, sem textos de outras pessoas, sem IA.
+// Apenas uma imagem sintética por execução. Todas as mudanças de estado ocorrem
+// no looper principal; callbacks de execuções anteriores não podem substituir o resultado.
 public final class Device extends JobService {
-    private static final int JOB = 15;
+    static final int JOB = 15;
+    static final Handler main = new Handler(Looper.getMainLooper());
     private static final ExecutorService io = Executors.newSingleThreadExecutor();
-    private Future<?> current;
-    private int generation;
+    private static boolean visible;
+    private static int visits;
+    private static String running = "";
+    private String queued;
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("device2",MODE_PRIVATE); }
+    static String token(Context c) { return prefs(c).getString("token",""); }
+    static boolean quick(Context c) { return prefs(c).getBoolean("quick",false); }
+    static String state(Context c) { return prefs(c).getString("state",""); }
+    static long now() { return SystemClock.elapsedRealtime(); }
+    static long age(Context c) { return now()-prefs(c).getLong("base",now()); }
+    static boolean live(Context c,String key) {
+        return key != null && !key.isEmpty() && key.equals(token(c)) && Trial.active(state(c));
+    }
 
-    private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("device", MODE_PRIVATE); }
-    private static File file(Context c,String token) { return new File(c.getNoBackupFilesDir(),token + ".png"); }
+    // Conta retornos à tela, inclusive se o usuário volta e minimiza durante o PNG.
+    static void screen(boolean shown) {
+        if (shown && !visible) visits++;
+        visible = shown;
+    }
+
+    static boolean hidden() { return !visible; }
+    static int level(Context c) {
+        return c.getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+    }
+    static int heat(Context c) {
+        return c.getSystemService(PowerManager.class).getCurrentThermalStatus();
+    }
+    static String conditions(Context c) {
+        BatteryManager b = c.getSystemService(BatteryManager.class);
+        PowerManager p = c.getSystemService(PowerManager.class);
+        ActivityManager a = c.getSystemService(ActivityManager.class);
+        int n = level(c);
+        return (n >= 0 && n <= 100 ? n+"%" : "sem leitura") + (b.isCharging() ? " · carregando ou cheio" : " · sem carga ativa")
+            + " · térmico " + Trial.thermal(heat(c))
+            + "\nEconomia: " + (p.isPowerSaveMode() ? "sim" : "não")
+            + " · Restrição de fundo: " + (a.isBackgroundRestricted() ? "sim" : "não");
+    }
+    private static String guard(Context c) {
+        ActivityManager a = c.getSystemService(ActivityManager.class);
+        ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
+        a.getMemoryInfo(m);
+        return Trial.guard(level(c),heat(c),m.lowMemory || a.isLowRamDevice());
+    }
 
     static void clear(Context c) {
-        String old = prefs(c).getString("token","");
+        String old = token(c);
         prefs(c).edit().clear().apply();
+        running = "";
         c.getSystemService(JobScheduler.class).cancel(JOB);
+        c.stopService(new Intent(c,Quick.class));
         if (!old.isEmpty()) file(c,old).delete();
     }
 
-    static boolean schedule(Context c) {
+    static void start(Context c,boolean fast) {
         clear(c);
-        String token = UUID.randomUUID().toString();
-        PersistableBundle extras = new PersistableBundle();
-        extras.putString("token",token);
-        JobInfo job = new JobInfo.Builder(JOB,new ComponentName(c,Device.class))
-            .setExtras(extras).setMinimumLatency(12000)
-            .setRequiresCharging(true).setRequiresBatteryNotLow(true).setRequiresStorageNotLow(true)
-            .setBackoffCriteria(30000,JobInfo.BACKOFF_POLICY_EXPONENTIAL).build();
-        prefs(c).edit().putString("token",token).apply();
-        if (c.getSystemService(JobScheduler.class).schedule(job) == JobScheduler.RESULT_SUCCESS) return true;
-        clear(c);
-        return false;
+        String id = UUID.randomUUID().toString();
+        prefs(c).edit().putString("token",id).putString("state",Trial.WAIT).putBoolean("quick",fast)
+            .putString("initial",conditions(c)).putLong("base",now()).apply();
+        String block = guard(c);
+        if (!block.isEmpty()) { end(c,id,Trial.BLOCK,block); return; }
+        try {
+            if (fast) {
+                if (c.startForegroundService(new Intent(c,Quick.class).putExtra("token",id)) == null)
+                    end(c,id,Trial.FAIL,"O serviço não iniciou. Abra o app e tente de novo.");
+            } else {
+                PersistableBundle extra = new PersistableBundle();
+                extra.putString("token",id);
+                JobInfo job = new JobInfo.Builder(JOB,new ComponentName(c,Device.class))
+                    .setExtras(extra).setMinimumLatency(Trial.MINIMUM)
+                    .setRequiresCharging(true).setRequiresBatteryNotLow(true).setRequiresStorageNotLow(true).build();
+                if (c.getSystemService(JobScheduler.class).schedule(job) != JobScheduler.RESULT_SUCCESS)
+                    end(c,id,Trial.FAIL,"O Android recusou a tarefa. Tente novamente mais tarde.");
+            }
+        } catch (RuntimeException refused) {
+            end(c,id,Trial.FAIL,"O sistema não autorizou o início. Tente com a tela do app aberta.");
+        }
     }
 
-    static String state(Context c) {
-        String token = prefs(c).getString("token","");
-        if (token.isEmpty()) return "";
-        if (prefs(c).getBoolean("ready",false))
-            return "Teste concluído em " + prefs(c).getLong("ms",0) + " ms · desenho e PNG, sem contar a espera.";
-        if (c.getSystemService(JobScheduler.class).getPendingJob(JOB) == null) return "Teste interrompido. Limpe e tente novamente.";
-        return "Agendado. Mantenha o carregador conectado e volte mais tarde.";
+    static void end(Context c,String id,String state,String reason) {
+        if (!live(c,id)) return;
+        running = "";
+        prefs(c).edit().putString("state",state).putString("note",reason)
+            .putString("final",conditions(c)).putLong("elapsed",Math.max(0,age(c))).apply();
     }
 
-    static boolean ready(Context c) { return prefs(c).getBoolean("ready",false); }
+    static void cancel(Context c) {
+        end(c,token(c),Trial.STOP,"Você cancelou o teste. Nada foi enviado.");
+        c.getSystemService(JobScheduler.class).cancel(JOB);
+        c.stopService(new Intent(c,Quick.class));
+    }
+
+    static void check(Context c) {
+        String id=token(c);
+        if (!live(c,id)) return;
+        if (Trial.DRAW.equals(state(c)) && !running.equals(id)) {
+            end(c,id,Trial.LOST,"O processo foi encerrado durante a amostra. Repita.");
+            return;
+        }
+        if (!quick(c) && Trial.WAIT.equals(state(c)) && age(c)>=Trial.MINIMUM && age(c)<Trial.QUEUE) {
+            String hint = waitReason(c);
+            if (!hint.equals(prefs(c).getString("hint",""))) prefs(c).edit().putString("hint",hint).apply();
+        }
+        if (Trial.WAIT.equals(state(c)) && (age(c)<0 || age(c)>=(quick(c)? Trial.QUICK:Trial.QUEUE))) {
+            timeout(c,id);
+            if (!quick(c)) c.getSystemService(JobScheduler.class).cancel(JOB);
+        }
+    }
+
+    static String waitReason(Context c) {
+        try { return pending(c); }
+        catch (RuntimeException unavailable) { return "O sistema não informou o motivo da espera."; }
+    }
+
+    private static String pending(Context c) {
+        if (quick(c)) return "Vá à tela inicial do celular e use outro app por 10 segundos. Não feche pelo menu de recentes.";
+        JobScheduler scheduler = c.getSystemService(JobScheduler.class);
+        if (scheduler.getPendingJob(JOB)==null) return "A tarefa não aparece mais na fila. Se persistir, cancele e tente de novo.";
+        if (!c.getSystemService(BatteryManager.class).isCharging()) return "Conecte o carregador. O Android ainda não sinalizou carga.";
+        if (age(c)<Trial.MINIMUM) return "Preparando a fila. Minimize agora. O prazo mínimo é de 12 segundos.";
+        if (Build.VERSION.SDK_INT >= 34) {
+            int reason = scheduler.getPendingJobReason(JOB);
+            switch (reason) {
+                case JobScheduler.PENDING_JOB_REASON_CONSTRAINT_CHARGING: return "O Android aguarda carga estável, mesmo com o cabo conectado.";
+                case JobScheduler.PENDING_JOB_REASON_CONSTRAINT_STORAGE_NOT_LOW: return "O Android está esperando espaço livre.";
+                case JobScheduler.PENDING_JOB_REASON_CONSTRAINT_BATTERY_NOT_LOW: return "A bateria ainda é considerada baixa.";
+                case JobScheduler.PENDING_JOB_REASON_BACKGROUND_RESTRICTION: return "O Android informou restrição de segundo plano.";
+                case JobScheduler.PENDING_JOB_REASON_QUOTA: return "Cota de tarefas temporariamente esgotada.";
+                case JobScheduler.PENDING_JOB_REASON_APP_STANDBY: return "O Android colocou o aplicativo em espera.";
+                case JobScheduler.PENDING_JOB_REASON_DEVICE_STATE: return "O sistema está aguardando condições do aparelho.";
+                case JobScheduler.PENDING_JOB_REASON_CONSTRAINT_MINIMUM_LATENCY: return "Aguardando o intervalo mínimo do Android.";
+                default: break;
+            }
+        }
+        return "O Android ainda não liberou a tarefa. Não é preciso desativar proteções.";
+    }
+
+    static void timeout(Context c,String id) {
+        String last = prefs(c).getString("hint","");
+        end(c,id,Trial.LATE,quick(c) ? "A tela não ficou oculta a tempo. Toque em Repetir e vá à tela inicial." :
+            "Sem início em 2 min. Isso não reprova o celular." +
+            (last.isEmpty() ? " Confira a carga e o relatório antes de repetir." : " Última leitura com a tela aberta: "+last));
+    }
+
+    static void sample(Context c,String id,Runnable finish) {
+        if (!live(c,id) || !Trial.WAIT.equals(state(c))) { finish.run(); return; }
+        if (age(c)<0 || age(c)>=(quick(c)?Trial.QUICK:Trial.QUEUE)) {
+            timeout(c,id);
+            finish.run();
+            return;
+        }
+        String reason = guard(c);
+        if (!reason.isEmpty()) { end(c,id,Trial.BLOCK,reason); finish.run(); return; }
+        int visit = visits;
+        boolean hidden = !visible;
+        running = id;
+        long start = now();
+        prefs(c).edit().putString("state",Trial.DRAW).putLong("wait",age(c)).apply();
+        io.execute(() -> {
+            File dest = file(c,id);
+            boolean saved = false;
+            try {
+                Bitmap image = Artwork.demo("1:1",id.hashCode());
+                try (FileOutputStream out = new FileOutputStream(dest)) {
+                    saved = image.compress(Bitmap.CompressFormat.PNG,100,out);
+                } finally { image.recycle(); }
+            } catch (Exception | OutOfMemoryError error) { saved = false; }
+            long duration = now()-start;
+            boolean ok = saved;
+            main.post(() -> {
+                if (!live(c,id)) { dest.delete(); finish.run(); return; }
+                if (!ok) {
+                    dest.delete();
+                    end(c,id,Trial.FAIL,"Não foi possível gerar o PNG. Confira o espaço livre.");
+                } else {
+                    String result = Trial.verdict(hidden,!visible,visit==visits);
+                    prefs(c).edit().putLong("ms",duration).apply();
+                    end(c,id,result,Trial.OK.equals(result) ?
+                        "A tela do app ficou oculta durante o desenho e a gravação do PNG." :
+                        "O app ficou visível durante o teste. Repita e permaneça em outro aplicativo por 10 segundos.");
+                }
+                finish.run();
+            });
+        });
+    }
+
+    static boolean ready(Context c) {
+        return Trial.OK.equals(state(c)) || Trial.VISIBLE.equals(state(c));
+    }
+    private static File file(Context c,String token) { return new File(c.getNoBackupFilesDir(),token+".png"); }
     static Bitmap result(Context c) throws Exception {
-        Bitmap image = BitmapFactory.decodeFile(file(c,Rules.id(prefs(c).getString("token",""))).getPath());
+        Bitmap image = BitmapFactory.decodeFile(file(c,Rules.id(token(c))).getPath());
         if (image == null) throw new IOException();
         return image;
     }
 
     @Override public boolean onStartJob(JobParameters job) {
-        String token = job.getExtras().getString("token");
-        if (token == null || !token.equals(prefs(this).getString("token",""))) return false;
-        int stamp = ++generation;
-        current = io.submit(() -> {
-            PowerManager power = getSystemService(PowerManager.class);
-            long start = SystemClock.elapsedRealtime();
-            File dest = file(this,token);
-            boolean ok = false;
-            boolean cool = power.getCurrentThermalStatus() < PowerManager.THERMAL_STATUS_MODERATE;
-            if (cool && !getSystemService(ActivityManager.class).isLowRamDevice()) {
-                try {
-                    Bitmap image = Artwork.demo("1:1",token.hashCode());
-                    try (FileOutputStream out = new FileOutputStream(dest)) {
-                        ok = image.compress(Bitmap.CompressFormat.PNG,100,out);
-                    } finally { image.recycle(); }
-                } catch (Exception error) { ok = false; }
-            }
-            boolean success = ok;
-            long ms = SystemClock.elapsedRealtime()-start;
-            new Handler(Looper.getMainLooper()).post(() -> {
-                if (generation != stamp) return;
-                if (!token.equals(prefs(this).getString("token","")) || current == null) { dest.delete(); return; }
-                current = null;
-                if (success) prefs(this).edit().putBoolean("ready",true).putLong("ms",ms).apply();
-                else dest.delete();
-                jobFinished(job,!cool);
-            });
-        });
+        String id = job.getExtras().getString("token");
+        if (!live(this,id) || quick(this)) return false;
+        if (age(this)<0 || age(this)>=Trial.QUEUE) { timeout(this,id); return false; }
+        queued = id;
+        main.post(() -> sample(this,id,() -> {
+            if (id.equals(queued)) { queued = null; jobFinished(job,false); }
+        }));
         return true;
     }
-
     @Override public boolean onStopJob(JobParameters job) {
-        if (current != null) current.cancel(true);
-        current = null;
-        return prefs(this).contains("token");
+        end(this,job.getExtras().getString("token"),Trial.LOST,"O Android interrompeu a tarefa. Confira a carga e repita.");
+        if (job.getExtras().getString("token","").equals(queued)) queued = null;
+        return false;
+    }
+
+    // Texto visível e copiado somente por ação do dono. Sem nome de conta, convite, endereço ou texto da cena.
+    static String report(Context c) {
+        SharedPreferences p = prefs(c);
+        String s=state(c);
+        String type = quick(c) ? "rápido · serviço visível" : "agendado · fila do Android";
+        return "Plataforma E.1.1 • " + Build.MANUFACTURER + " " + Build.MODEL + " • Android " + Build.VERSION.RELEASE
+            + " (API " + Build.VERSION.SDK_INT + ")\nTeste " + type + " • sem IA, 768 × 768\n"
+            + Trial.title(s,!quick(c)) + " • " + p.getString("note","") + "\n"
+            + "Espera: " + Trial.elapsed(p.getLong("wait",p.getLong("elapsed",-1)))
+            + " • desenho + PNG: " + Trial.elapsed(p.getLong("ms",-1)) + "\n"
+            + "Antes: " + p.getString("initial","—") + "\nDepois: " + p.getString("final","—");
     }
 }
