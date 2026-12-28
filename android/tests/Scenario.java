@@ -174,12 +174,100 @@ public class Scenario {
             copy=find(screen.findViewById(android.R.id.content),"Copiar resumo");
         }
         assertNotNull(copy);
+        assertFalse("restaurar o resultado sem passar pela home deve permitir print",secure(screen));
         copy.performClick();
         assertEquals(Device.report(c), c.getSystemService(ClipboardManager.class).getPrimaryClip().getItemAt(0).getText().toString());
         assertTrue(find(screen.findViewById(android.R.id.content),"Apagar resultado").performClick());
         assertTrue(Device.state(c).isEmpty());
         activity.pause().stop().destroy();
     }
+    private boolean secure(Studio activity) {
+        return (activity.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE)!=0;
+    }
+
+    private Button awaitButton(Studio a,String name) throws Exception {
+        for (int i=0;i<120;i++) {
+            tick(50);
+            Button b=find(a.findViewById(android.R.id.content),name);
+            if (b!=null) return b;
+            Thread.sleep(15);
+        }
+        throw new AssertionError("Faltou o botão: "+name);
+    }
+
+    @Test public void restorePendingThenReturnToPrivate() throws Exception {
+        Device.start(c,false);
+        var activity=Robolectric.buildActivity(Studio.class).setup();
+        Studio a=activity.get();
+        Button cancel=awaitButton(a,"Cancelar teste");
+        assertFalse(secure(a));
+        cancel.performClick();
+        assertEquals(Trial.STOP,Device.state(c));
+        assertFalse(secure(a));
+        awaitButton(a,"Repetir agendamento").performClick();
+        assertFalse(secure(a));
+        awaitButton(a,"Voltar").performClick();
+        awaitButton(a,"Voltar ao início").performClick();
+        assertFalse(secure(a));
+        var show=Studio.class.getDeclaredMethod("screen",String.class);
+        show.setAccessible(true);
+        for (String title:new String[]{"Confirmar servidor","Entrar por convite","Meus pedidos","Imagem do piloto"}) {
+            show.invoke(a,title);
+            assertTrue(title,secure(a));
+        }
+        activity.pause().stop().destroy();
+    }
+
+    @Test public void scheduledVisibleDoesNotRecommendTenSeconds() throws Exception {
+        Device.start(c,false);
+        tick(15600);
+        Device.sample(c,Device.token(c),()->{});
+        waitState(Trial.VISIBLE);
+        String report=Device.report(c);
+        assertTrue(report,report.contains("2 minutos completos"));
+        assertFalse(report.contains("10 segundos"));
+        assertTrue(report.contains("Ao iniciar o desenho:"));
+        assertTrue(report.contains("visível quando o desenho começou"));
+        assertFalse(report.contains(Device.token(c)));
+    }
+
+    @Test public void scheduledWithAppHiddenThenReopen() throws Exception {
+        Device.start(c,false);
+        Device.screen(false);
+        tick(15600);
+        Device.sample(c,Device.token(c),()->{});
+        waitState(Trial.OK);
+        String result=Device.report(c);
+        assertTrue(result,result.contains("15,6 s"));
+        tick(105000);
+        Device.screen(true);
+        Device.check(c);
+        assertEquals(result,Device.report(c));
+        var activity=Robolectric.buildActivity(Studio.class).setup();
+        awaitButton(activity.get(),"Copiar resumo");
+        assertFalse(secure(activity.get()));
+        activity.pause().stop().destroy();
+    }
+
+    @Test public void connectedDoesNotImplyActiveCharging() {
+        assertEquals("fonte: tomada · carga ativa ou cheia: não",Device.power(BatteryManager.BATTERY_PLUGGED_AC,false));
+        assertEquals("fonte: USB · carga ativa ou cheia: sim",Device.power(BatteryManager.BATTERY_PLUGGED_USB,true));
+        assertTrue(Device.power(-1,false).contains("sem leitura"));
+        assertTrue(Device.power(0,false).contains("desconectada"));
+        ContextWrapper powerSource=new ContextWrapper(c) {
+            @Override public Intent registerReceiver(BroadcastReceiver r,IntentFilter f) {
+                return new Intent(Intent.ACTION_BATTERY_CHANGED)
+                    .putExtra(BatteryManager.EXTRA_PLUGGED,BatteryManager.BATTERY_PLUGGED_AC);
+            }
+        };
+        shadowOf(c.getSystemService(BatteryManager.class)).setIsCharging(false);
+        Device.start(powerSource,false);
+        assertTrue(Device.conditions(powerSource).contains("tomada · carga ativa ou cheia: não"));
+        assertTrue(Device.waitReason(powerSource).contains("Fonte conectada"));
+        Device.cancel(powerSource);
+        assertFalse(Device.report(powerSource).contains("Ao iniciar o desenho:"));
+    }
+
     private static Button find(View view,String text) {
         if (view instanceof Button && text.contentEquals(((Button)view).getText())) return (Button)view;
         if (view instanceof ViewGroup) {

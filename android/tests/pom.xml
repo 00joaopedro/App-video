@@ -19,6 +19,14 @@
       <groupId>org.robolectric</groupId>
       <artifactId>robolectric</artifactId>
       <version>4.14.1</version>
+      <!-- A bancada usa gráficos simulados, sem a distribuição de bibliotecas
+           nativas para outros hosts (~150 MB). Não se aplica ao APK. -->
+      <exclusions>
+        <exclusion>
+          <groupId>org.robolectric</groupId>
+          <artifactId>nativeruntime-dist-compat</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <groupId>org.robolectric</groupId>

@@ -65,7 +65,11 @@ public final class Studio extends Activity {
         return t;
     }
 
-    private void screen(String title) {
+    // Padrão privado. Só liberar depois de remover a tela anterior; não depender
+    // da passagem pela home (o Android pode reabrir direto no resultado).
+    private void screen(String title) { screen(title,false); }
+    private void screen(String title, boolean local) {
+        if (!local) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         panel = false;
         phase = detail = clock = info = null;
         refresh.removeCallbacks(update);
@@ -74,6 +78,7 @@ public final class Studio extends Activity {
             getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(focused.getWindowToken(),0);
         }
         body.removeAllViews();
+        if (local && api == null) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         ((ScrollView)body.getParent()).scrollTo(0,0);
         line("PLATAFORMA   /   PILOTO",12,TEAL).setTypeface(Typeface.DEFAULT_BOLD);
         line(title,29,INK).setTypeface(Typeface.DEFAULT_BOLD);
@@ -154,15 +159,14 @@ public final class Studio extends Activity {
     }
 
     private void home() {
-        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        screen("Criar imagem");
+        screen("Criar imagem",true);
         line("Teste o formato e o salvamento neste celular. A demonstração usa uma ilustração, sem IA ou internet.",17,GRAY);
         action("Testar sem servidor", () -> compose(false));
         Device.check(this);
         String state = Device.state(this);
         action(state.isEmpty() ? "Testar em segundo plano" : "Ver diagnóstico",this::deviceTest);
         if (!state.isEmpty()) line(Trial.title(state,!Device.quick(this)),16,TEAL);
-        line("Diagnóstico local · E.1.1",14,GRAY);
+        line("Diagnóstico local · E.1.2",14,GRAY);
         line("Para usar a fila e o histórico, conecte-se à API na sua rede privada.",16,GRAY);
         action("Conectar ao piloto", () -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 1));
@@ -231,7 +235,7 @@ public final class Studio extends Activity {
         Device.check(this);
         String status = Device.state(this);
         boolean fast = Device.quick(this);
-        screen("Segundo plano");
+        screen("Segundo plano",true);
         panel = true;
         if (status.isEmpty()) {
             line("1   Inicie o teste rápido. Não precisa de carregador ou internet.",17,INK);
@@ -248,7 +252,8 @@ public final class Studio extends Activity {
             clock = line("",18,INK);
             detail = line("",17,INK);
             info = line("",15,GRAY);
-            line("Volte pelo ícone do app. Esta tela se atualiza sozinha.",15,GRAY);
+            line(fast ? "Volte pelo ícone após 10 segundos." :
+                "Toque em Início agora. Use outro app por 2 minutos inteiros, sem voltar para conferir. Mantenha o carregador conectado.",16,INK);
             action("Cancelar teste", () -> { Device.cancel(this); deviceTest(); });
             update.run();
         } else {
@@ -271,7 +276,8 @@ public final class Studio extends Activity {
             if (Trial.LATE.equals(status) || Trial.LOST.equals(status))
                 action("Ver informações do app", () -> startActivity(new Intent(
                     android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))));
-            action("Repetir teste", () -> { Device.start(this,fast); deviceTest(); });
+            if (fast) action("Repetir teste", () -> { Device.start(this,true); deviceTest(); });
+            else action("Repetir agendamento",this::queueHelp);
             if (fast) action("Testar agendamento do Android",this::queueHelp);
             else action("Fazer teste rápido", () -> { Device.start(this,true); deviceTest(); });
             action("Apagar resultado", () -> { Device.clear(this); home(); });
@@ -281,10 +287,10 @@ public final class Studio extends Activity {
     }
 
     private void queueHelp() {
-        screen("Agendamento");
+        screen("Agendamento",true);
         line("1   Conecte o carregador e mantenha-o conectado. Este teste depende da fila do sistema, sem serviço ativo.",16,INK);
-        line("2   Toque em Agendar e minimize o app. Deixe outro app aberto por até dois minutos.",16,INK);
-        line("3   Volte pelo ícone. Se a execução não começou dentro da janela, copie o resumo. O Android pode adiar tarefas mesmo com carga.",16,INK);
+        line("2   Toque em Agendar e minimize o app. Fique em outro app por 2 minutos completos.",16,INK);
+        line("3   Só depois volte pelo ícone e copie o resumo, mesmo se o teste não iniciar. O Android pode adiar tarefas mesmo com carga.",16,INK);
         line(Device.conditions(this),15,GRAY);
         action("Agendar", () -> { Device.start(this,false); deviceTest(); });
         action("Voltar",this::deviceTest);
@@ -309,7 +315,7 @@ public final class Studio extends Activity {
     }
 
     private void compose(boolean online) {
-        screen(online ? "Nova imagem" : "Teste local");
+        screen(online ? "Nova imagem" : "Teste local",!online);
         line(online ? "O piloto usa 1 crédito fictício por pedido. Não envie dados pessoais." :
             "Sem IA. O texto muda as cores de uma paisagem fixa e não sai do aparelho.",16,GRAY);
         EditText prompt = input("Descreva uma cena",false);
@@ -414,7 +420,7 @@ public final class Studio extends Activity {
     }
 
     private void preview(Bitmap image, boolean demo) {
-        screen(demo ? "Amostra sem IA" : "Imagem do piloto");
+        screen(demo ? "Amostra sem IA" : "Imagem do piloto",demo);
         line(image.getWidth() + " × " + image.getHeight() + " px",16,GRAY);
         ImageView view = new ImageView(this);
         view.setAdjustViewBounds(true);

@@ -2,6 +2,17 @@
 
 **APK de teste, Android 10+ (API 29). Sem publicação, cobrança, merge ou autorização para terceiros.** A E.1 entrega o cliente nativo e um ensaio local. A E.2 é a validação física; não é preciso esperar outro PR para começar o roteiro abaixo. O navegador da E continua funcionando de forma independente.
 
+## E.1.2 · Repetir só o agendado e conferir as capturas
+
+**Plataforma · Diagnóstico** (app.piloto.lab, versionCode 3). Para atualizar a bancada E.1.1 (código 2), verificar pacote, certificado e versão com `python3 android/tests/update.py anterior.apk novo.apk`. Não substitui Plataforma · Teste. Se o instalador indicar conflito, não remover o app nem desativar proteções. A assinatura da bancada não é um canal permanente.
+
+1. Se houver resumo salvo, sair do app e abri-lo pelo ícone. Tentar uma captura da tela **Segundo plano** aberta diretamente, inclusive após recriação. Início, amostras e diagnóstico locais permitem captura. Servidor, convite, pedidos, histórico e imagens privadas continuam protegidos. Se o fabricante bloquear o diagnóstico local, anotar a tela, versão e a mensagem exata; usar **Copiar resumo**. Não compartilhar telas de acesso.
+2. Para repetir apenas a rodada agendada: ligar o carregador, tocar em **Repetir agendamento → Agendar** (ou **Testar agendamento do Android → Agendar**), usar Início imediatamente e ficar em outro aplicativo por **2 minutos completos** sem tela dividida ou janela flutuante. Não voltar para tirar print enquanto roda. Voltar pelo ícone e copiar o resumo antes de outra ação. A regra é app fora da tela durante todo o desenho e PNG. O retorno antecipado não é falha de renderização. Se a janela expirar, conferir o motivo registrado e não repetir indefinidamente.
+3. O resumo distingue fonte conectada (EXTRA_PLUGGED) do estado informado por isCharging no pedido, no começo do desenho e no encerramento. Ausência de leitura não indica desconexão. A leitura intermediária só existe se houve tentativa de desenhar. A condição de carga do JobScheduler foi mantida. Economia, memória, carga e restrições não devem ser contornadas.
+4. Controle negativo opcional após salvar o resumo: manter o app visível em uma rodada agendada. Caso o sistema execute nessa condição, o app deve explicar que a imagem existe, sem validar segundo plano nem sugerir a janela curta. Em outra rodada, cancelar antes de minimizar, reabrir e verificar **Teste cancelado**.
+
+Os testes automatizados simulam Android 15, visibilidade da Activity e flags da janela. Não substituem captura física no HyperOS, agendamento do fabricante, inferência por IA ou medições de carga sustentada. Os cenários usam gráficos simulados; a distribuição nativa de gráficos do Robolectric foi excluída apenas do classpath de testes.
+
 ## E.1.1 · Diagnóstico local com Android 10+
 
 O novo **Plataforma · Diagnóstico** (app.piloto.lab, versionCode 2) instala ao lado de **Plataforma · Teste** (app.piloto). Não desinstalar o antigo para executar estes testes. Sessões e resultados internos não migram. A primeira assinatura era local e não está disponível nesta bancada. Não usar uma compilação da CI para substituir a que está no celular. Não desligar proteções. Nenhuma etapa local exige rede, servidor, IA, convite ou autorização para consultar arquivos de terceiros.
