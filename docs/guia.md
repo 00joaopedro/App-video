@@ -8,7 +8,7 @@ Começar toda execução lendo este documento, o README e o estado real do PR. D
 
 - Imagem a partir de texto primeiro. Vídeo depois, com direção por cena, edição por segundo/quadro e possibilidade de alterar só um trecho. Marca em aberto: usar nomes técnicos neutros. Não publicar anexos originais, endereços dos dispositivos, códigos de acesso ou dados privados.
 - Teste inicial: só os aparelhos do fundador. Depois, pessoas convidadas; sem cadastro aberto. Nada de Pix real, remuneração ou saque no piloto. Os créditos futuros de teste não podem virar dinheiro.
-- Android: navegador, envio, acompanhamento e download. O celular não precisa baixar o modelo, nem executar trabalho em segundo plano para fazer pedidos.
+- Android: APK de teste da E.1 e navegador, envio, acompanhamento e download. O celular não precisa baixar o modelo, nem executar trabalho em segundo plano para fazer pedidos.
 - Máquina de geração: Windows 11, cerca de 8 GB de VRAM dedicada segundo o fundador. Confirmar fabricante, modelo, memória dedicada, RAM, driver e espaço disponível. Não assumir CUDA ou desempenho.
 - Segunda máquina Windows 11: i5-1235U, Iris Xe integrada e 8 GB de RAM compartilhada, segundo a ficha enviada. Candidata a preparação, miniaturas e montagem, após teste. Não somar RAM compartilhada à VRAM da outra máquina.
 - Windows 10, 4 GB de RAM, i5 de 7ª geração: cliente e testes leves, sem pesos de geração. Não encaminhar dados privados a equipamento sem manutenção adequada. Nenhuma máquina foi medida ainda.
@@ -118,3 +118,6 @@ Protocolo proposto: 10 descrições fixas em português × 3 repetições por co
 
 - O trabalho confirmado permanece no servidor quando o telefone perde a rede ou fecha a aba. O cliente web recebeu manifesto, ícones, retomada e opção de ver depois. Não há APK, push nem processamento local Android. Decisão futura: app cliente primeiro; testar contribuição voluntária em tarefas curtas separadamente, sem exigir disponibilidade permanente.
 - Bancada automática: 100 pedidos sintéticos do motor em dez contas e quatro conexões WSS, idempotência, três formatos, isolamento, relatório de lote e navegador móvel com queda e retorno. Não contar estes pedidos como gerações com IA. Antes de F, conferir dispositivos próprios, saídas reais, custo, latência e conforto; rever qualidade e licença. Sem merge automático ou liberação comercial.
+
+
+**E.1 — piloto Android nativo para revisão.** [Instalação, APK, testes locais e homologação E.2](execucao-e1.md). Substitui o estado sem APK da E. Acompanhamento de pedido confirmado e uma única tarefa local de teste, agendados pelo sistema, são coisas distintas. Sem execução de modelos generativos ou de trabalho de terceiros no telefone. Sem teto universal garantido. A demonstração muda a paleta, não usa IA. E.2 é a rodada em hardware real e não precisa de novo desenvolvimento para começar.

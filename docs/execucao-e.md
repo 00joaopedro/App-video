@@ -57,6 +57,8 @@ A primeira entrega de F deve ser uma prova privada de **uma imagem → um clipe 
 
 ## Caminho do Android depois da E
 
+Atualização: o [piloto E.1](execucao-e1.md) entrega o cliente nativo e o ensaio local. O texto abaixo descreve o plano anterior, não uma homologação.
+
 1. Usar o cliente web com ícone e histórico. A página não precisa manter a tela acesa. A máquina que gera e a API não podem depender da aba.
 2. APK nativo assinado para o dono: convite, histórico, download privado e aviso de conclusão por opção do usuário. Notificação sem imagem ou descrição na tela bloqueada. Manter a consulta autenticada como fonte do resultado. Distribuição pelo site ou loja em etapa própria.
 3. Se o proprietário quiser ceder processamento no Android, fazer um teste separado de tarefas pequenas e retomáveis, com autorização visível, opção de sair, rede, tomada, memória e estado térmico. Só sinalizar disponibilidade para trabalho compatível; nunca copiar o banco ou distribuir prompts privados. Usar WorkManager para trabalho tolerante a adiamento, não como processo garantido 24 h. Para operação iniciada pelo usuário, avaliar serviço em primeiro plano com notificação e tipo correspondente à finalidade real. Respeitar cota, encerramento e retomada. Não reclassificar inferência arbitrária como processamento de mídia para obter tempo. Converter a interface em APK por si só não resolve a suspensão.

@@ -16,6 +16,8 @@
     "pilot:stats": "node --env-file-if-exists=.env dist/apps/api/pilot/metrics.js",
     "pilot:review": "node --env-file-if-exists=.env dist/apps/api/pilot/review.js",
     "invite": "node --env-file-if-exists=.env dist/apps/api/pilot/invite.js",
+    "start:mobile": "node --env-file-if-exists=.env dist/apps/api/main.js --pilot --mobile --lan",
+    "mobile:pair": "node --env-file-if-exists=.env scripts/mobile-pair.mjs",
     "start:pilot": "node --env-file-if-exists=.env dist/apps/api/main.js --pilot",
     "start:images": "node --env-file-if-exists=.env dist/apps/api/main.js --pilot --images",
     "test:db": "node scripts/test-db.mjs"

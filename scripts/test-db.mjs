@@ -20,6 +20,7 @@ try {
   run(cli, 'migrate', 'deploy');
   run('--test', 'tests/postgres/pilot.test.cjs');
   run('--test', 'tests/postgres/dispatch.test.cjs');
+  if (process.env.REQUIRE_ANDROID_TEST === '1') run('--test', 'tests/postgres/android.test.cjs');
   run(require.resolve('@playwright/test/cli'), 'test', 'tests/e2e/pilot.spec.cjs');
 } finally {
   // Nome gerado localmente, não fornecido pelo operador.

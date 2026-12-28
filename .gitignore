@@ -20,3 +20,9 @@ agent/target/
 __pycache__/
 .venv/
 models/
+android/build/
+android/.local/
+*.jks
+*.apk
+*.idsig
+/piloto.json

@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { mobileTLS } from './pilot/mobile';
 import { Controller, Get, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -66,8 +67,11 @@ async function start() {
   const engine = process.argv.includes('--images');
   if (engine && !pilot) throw Error('O motor exige o piloto privado.');
   const config = engine ? loadDispatch() : undefined;
+  const mobile = process.argv.includes('--mobile');
+  if (mobile && (!pilot || engine)) throw Error('Use --mobile somente no piloto de amostras.');
+  const tls = config ? { cert: config.cert, key: config.key } : mobile ? mobileTLS(process.env) : undefined;
   const db = pilot ? await connectPilot() : undefined;
-  const app = await createApp(code, db, engine, config && { cert: config.cert, key: config.key });
+  const app = await createApp(code, db, engine, tls);
   if (db) {
     const gateway = config ? await dispatch(db, config) : undefined;
     // Mesmo no modo C, terminar as amostras pendentes de B, nunca pedidos de IA.
@@ -77,11 +81,11 @@ async function start() {
     console.log('Piloto privado: apenas convites individuais e créditos de teste.');
   }
   await app.listen(port, lan ? '0.0.0.0' : '127.0.0.1');
-  console.log('Local: ' + (engine ? 'https' : 'http') + '://127.0.0.1:' + port);
+  console.log('Local: ' + (tls ? 'https' : 'http') + '://127.0.0.1:' + port);
   if (lan) {
     if (code) console.log('Somente para rede privada de testes. Código temporário:', code);
     for (const addr of Object.values(networkInterfaces()).flat()) {
-      if (addr?.family === 'IPv4' && !addr.internal) console.log((engine ? 'https://' : 'http://') + addr.address + ':' + port);
+      if (addr?.family === 'IPv4' && !addr.internal) console.log((tls ? 'https://' : 'http://') + addr.address + ':' + port);
     }
   }
 }
