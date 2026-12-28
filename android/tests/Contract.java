@@ -37,6 +37,14 @@ public class Contract {
         assert !Trial.guard(19,0,false).isEmpty() && !Trial.guard(-1,0,false).isEmpty();
         assert Trial.guard(20,1,false).isEmpty() && !Trial.guard(69,2,false).isEmpty();
         assert !Trial.guard(69,0,true).isEmpty();
+        for (int status=2;status<=6;status++) {
+            assert !Trial.guard(65,status,false).isEmpty();
+            assert Trial.guard(65,status,false,true).isEmpty()==(status<4);
+        }
+        assert !Trial.guard(65,-1,false,true).isEmpty();
+        assert !Trial.guard(65,7,false,true).isEmpty();
+        assert !Trial.guard(65,3,true,true).isEmpty();
+        assert !Trial.active(Trial.CALLED) && !Trial.active(Trial.OPEN);
         assert Trial.elapsed(320).equals("320 ms");
         assert Trial.elapsed(1550).equals("1,5 s");
         System.out.println("Contrato local: OK");

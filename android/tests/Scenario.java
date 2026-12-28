@@ -80,7 +80,7 @@ public class Scenario {
         shadowOf(c.getSystemService(PowerManager.class)).setCurrentThermalStatus(2);
         Device.start(c,true);
         assertEquals(Trial.BLOCK,Device.state(c));
-        assertTrue(Device.report(c).contains("aquecimento"));
+        assertTrue(Device.report(c).contains("moderado"));
         shadowOf(c.getSystemService(PowerManager.class)).setCurrentThermalStatus(0);
         shadowOf(c.getSystemService(BatteryManager.class)).setIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY, 10);
         Device.start(c,true);
@@ -278,6 +278,122 @@ public class Scenario {
             }
         }
         return null;
+    }
+
+    private void thermal(int state) {
+        shadowOf(c.getSystemService(PowerManager.class)).setCurrentThermalStatus(state);
+    }
+
+    @Test public void severeOnAcAndNotChargingDoesNotRender() {
+        thermal(PowerManager.THERMAL_STATUS_SEVERE);
+        shadowOf(c.getSystemService(BatteryManager.class)).setIsCharging(false);
+        shadowOf(c.getSystemService(BatteryManager.class)).setIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY,65);
+        ContextWrapper ac=new ContextWrapper(c) {
+            @Override public Intent registerReceiver(BroadcastReceiver r,IntentFilter f) {
+                return new Intent(Intent.ACTION_BATTERY_CHANGED)
+                    .putExtra(BatteryManager.EXTRA_PLUGGED,BatteryManager.BATTERY_PLUGGED_AC);
+            }
+        };
+        Device.start(ac,false);
+        assertEquals(Trial.BLOCK,Device.state(ac));
+        assertNull(c.getSystemService(JobScheduler.class).getPendingJob(Device.JOB));
+        assertTrue(Device.report(ac).contains("fonte: tomada · carga ativa ou cheia: não"));
+        assertTrue(Device.report(ac).contains("severo"));
+        assertFalse(Device.report(ac).contains("indicou aquecimento"));
+        assertFalse(Device.ready(ac));
+        Device.testQueue(ac);
+        JobInfo job=c.getSystemService(JobScheduler.class).getPendingJob(Device.JOB);
+        assertNotNull(job);
+        assertFalse(job.isRequireCharging());
+        assertTrue(job.isRequireBatteryNotLow() && job.isRequireStorageNotLow());
+        assertFalse(Device.waitReason(ac).contains("carregador"));
+        Device.screen(false);
+        tick(15600);
+        boolean[] finished={false};
+        Device.sample(ac,Device.token(ac),()->finished[0]=true);
+        assertTrue(finished[0]);
+        assertEquals(Trial.CALLED,Device.state(ac));
+        assertFalse(Device.ready(ac));
+        assertFalse(Device.prefs(ac).contains("atDraw"));
+        assertTrue(Device.report(ac).contains("sem imagem ou IA"));
+        assertFalse(Device.report(ac).contains("PNG:"));
+        assertFalse(new java.io.File(c.getNoBackupFilesDir(),Device.token(ac)+".png").exists());
+    }
+
+    @Test public void queueOnlyMustNotPassWhileVisibleOrOnTimeout() {
+        Device.testQueue(c);
+        tick(15000);
+        Device.sample(c,Device.token(c),()->{});
+        assertEquals(Trial.OPEN,Device.state(c));
+        assertFalse(Device.ready(c));
+        Device.testQueue(c);
+        tick(121000);
+        Device.check(c);
+        assertEquals(Trial.LATE,Device.state(c));
+        assertFalse(Device.report(c).contains("Confira a carga"));
+        assertNull(c.getSystemService(JobScheduler.class).getPendingJob(Device.JOB));
+    }
+
+    @Test public void escalatedAtDeliveryStopsBothPaths() {
+        for (boolean queueOnly : new boolean[]{false,true}) {
+            thermal(0);
+            if (queueOnly) Device.testQueue(c); else Device.start(c,false);
+            tick(13000);
+            Device.screen(false);
+            thermal(queueOnly ? 4 : 3);
+            Device.sample(c,Device.token(c),()->{});
+            assertEquals(Trial.BLOCK,Device.state(c));
+            assertFalse(Device.prefs(c).contains("atDraw"));
+            assertFalse(Device.ready(c));
+        }
+    }
+
+    @Test public void criticalOrVeryLowChargeCannotScheduleProbe() {
+        for(int heat=4;heat<=6;heat++) {
+            thermal(heat);
+            Device.testQueue(c);
+            assertEquals(Trial.BLOCK,Device.state(c));
+            assertNull(c.getSystemService(JobScheduler.class).getPendingJob(Device.JOB));
+        }
+        thermal(0);
+        shadowOf(c.getSystemService(BatteryManager.class)).setIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY,19);
+        Device.testQueue(c);
+        assertEquals(Trial.BLOCK,Device.state(c));
+    }
+
+    @Test public void probeCancelAndNormalRecovery() throws Exception {
+        thermal(3);
+        Device.testQueue(c);
+        String old=Device.token(c);
+        Device.cancel(c);
+        assertEquals(Trial.STOP,Device.state(c));
+        thermal(0);
+        Device.start(c,false);
+        Device.screen(false);
+        tick(15600);
+        Device.sample(c,old,()->{});
+        assertEquals(Trial.WAIT,Device.state(c));
+        assertFalse(Device.probe(c));
+        assertTrue(c.getSystemService(JobScheduler.class).getPendingJob(Device.JOB).isRequireCharging());
+        Device.sample(c,Device.token(c),()->{});
+        waitState(Trial.OK);
+        assertTrue(Device.ready(c));
+    }
+
+    @Test public void queueOnlyAccessibleAfterSevereResult() throws Exception {
+        thermal(3);
+        Device.start(c,false);
+        var activity=Robolectric.buildActivity(Studio.class).setup();
+        Studio a=activity.get();
+        awaitButton(a,"Atualizar leitura").performClick();
+        assertEquals(Trial.BLOCK,Device.state(c));
+        awaitButton(a,"Testar só a fila").performClick();
+        awaitButton(a,"Agendar sem imagem").performClick();
+        assertTrue(Device.probe(c));
+        assertEquals(Trial.WAIT,Device.state(c));
+        awaitButton(a,"Cancelar teste").performClick();
+        assertEquals(Trial.STOP,Device.state(c));
+        activity.pause().stop().destroy();
     }
 
     @Test public void renderedFile() throws Exception {

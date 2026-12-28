@@ -21,6 +21,7 @@ public final class Device extends JobService {
     private String queued;
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("device2",MODE_PRIVATE); }
     static String token(Context c) { return prefs(c).getString("token",""); }
+    static boolean probe(Context c) { return prefs(c).getBoolean("probe",false); }
     static boolean quick(Context c) { return prefs(c).getBoolean("quick",false); }
     static String state(Context c) { return prefs(c).getString("state",""); }
     static long now() { return SystemClock.elapsedRealtime(); }
@@ -40,7 +41,8 @@ public final class Device extends JobService {
         return c.getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
     }
     static int heat(Context c) {
-        return c.getSystemService(PowerManager.class).getCurrentThermalStatus();
+        try { return c.getSystemService(PowerManager.class).getCurrentThermalStatus(); }
+        catch (RuntimeException unavailable) { return -1; }
     }
     // Fonte de energia e decisão de carga do sistema são leituras independentes.
     static int plugged(Context c) {
@@ -67,7 +69,7 @@ public final class Device extends JobService {
         ActivityManager a = c.getSystemService(ActivityManager.class);
         int n = level(c);
         return (n >= 0 && n <= 100 ? n+"%" : "sem leitura") + " · " + power(plugged(c),b.isCharging())
-            + " · térmico " + Trial.thermal(heat(c))
+            + " · nível térmico do Android: " + Trial.thermal(heat(c))
             + "\nEconomia: " + (p.isPowerSaveMode() ? "sim" : "não")
             + " · Restrição de fundo: " + (a.isBackgroundRestricted() ? "sim" : "não");
     }
@@ -75,7 +77,7 @@ public final class Device extends JobService {
         ActivityManager a = c.getSystemService(ActivityManager.class);
         ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
         a.getMemoryInfo(m);
-        return Trial.guard(level(c),heat(c),m.lowMemory || a.isLowRamDevice());
+        return Trial.guard(level(c),heat(c),m.lowMemory || a.isLowRamDevice(),probe(c));
     }
 
     static void clear(Context c) {
@@ -87,10 +89,14 @@ public final class Device extends JobService {
         if (!old.isEmpty()) file(c,old).delete();
     }
 
-    static void start(Context c,boolean fast) {
+    static void start(Context c,boolean fast) { begin(c,fast,false); }
+    static void testQueue(Context c) { begin(c,false,true); }
+
+    // A sonda é outra tarefa: só registra o callback, sem desenho ou serviço.
+    private static void begin(Context c,boolean fast,boolean onlyQueue) {
         clear(c);
         String id = UUID.randomUUID().toString();
-        prefs(c).edit().putString("token",id).putString("state",Trial.WAIT).putBoolean("quick",fast)
+        prefs(c).edit().putString("token",id).putString("state",Trial.WAIT).putBoolean("quick",fast).putBoolean("probe",onlyQueue).putString("version","E.1.3")
             .putString("initial",conditions(c)).putLong("base",now()).apply();
         String block = guard(c);
         if (!block.isEmpty()) { end(c,id,Trial.BLOCK,block); return; }
@@ -103,7 +109,7 @@ public final class Device extends JobService {
                 extra.putString("token",id);
                 JobInfo job = new JobInfo.Builder(JOB,new ComponentName(c,Device.class))
                     .setExtras(extra).setMinimumLatency(Trial.MINIMUM)
-                    .setRequiresCharging(true).setRequiresBatteryNotLow(true).setRequiresStorageNotLow(true).build();
+                    .setRequiresCharging(!onlyQueue).setRequiresBatteryNotLow(true).setRequiresStorageNotLow(true).build();
                 if (c.getSystemService(JobScheduler.class).schedule(job) != JobScheduler.RESULT_SUCCESS)
                     end(c,id,Trial.FAIL,"O Android recusou a tarefa. Tente novamente mais tarde.");
             }
@@ -151,7 +157,7 @@ public final class Device extends JobService {
         if (quick(c)) return "Vá à tela inicial do celular e use outro app por 10 segundos. Não feche pelo menu de recentes.";
         JobScheduler scheduler = c.getSystemService(JobScheduler.class);
         if (scheduler.getPendingJob(JOB)==null) return "A tarefa não aparece mais na fila. Se persistir, cancele e tente de novo.";
-        if (!c.getSystemService(BatteryManager.class).isCharging()) {
+        if (!probe(c) && !c.getSystemService(BatteryManager.class).isCharging()) {
             return plugged(c)>0 ? "Fonte conectada. O Android ainda não indicou carga ativa. Mantenha o carregador conectado." :
                 "Confira o carregador. O Android ainda não indicou carga ativa.";
         }
@@ -177,7 +183,7 @@ public final class Device extends JobService {
         String last = prefs(c).getString("hint","");
         end(c,id,Trial.LATE,quick(c) ? "A tela não ficou oculta a tempo. Toque em Repetir e vá à tela inicial." :
             "Sem início em 2 min. Isso não reprova o celular." +
-            (last.isEmpty() ? " Confira a carga e o relatório antes de repetir." : " Última leitura com a tela aberta: "+last));
+            (last.isEmpty() ? (probe(c) ? " O sistema pode adiar a fila. Copie o resumo." : " Confira a carga e o relatório antes de repetir.") : " Última leitura com a tela aberta: "+last));
     }
 
     static void sample(Context c,String id,Runnable finish) {
@@ -189,6 +195,15 @@ public final class Device extends JobService {
         }
         String reason = guard(c);
         if (!reason.isEmpty()) { end(c,id,Trial.BLOCK,reason); finish.run(); return; }
+        if (probe(c)) {
+            // Nunca entrar no caminho de PNG, nem marcar como teste de imagem aprovado.
+            prefs(c).edit().putLong("wait",age(c)).apply();
+            end(c,id,hidden() ? Trial.CALLED : Trial.OPEN,hidden()
+                ? "O Android chamou a tarefa com o app oculto. Não houve desenho, PNG ou IA."
+                : "O app estava visível na chamada. Minimize logo ao agendar e volte após 2 minutos.");
+            finish.run();
+            return;
+        }
         int visit = visits;
         boolean hidden = !visible;
         running = id;
@@ -259,12 +274,12 @@ public final class Device extends JobService {
     static String report(Context c) {
         SharedPreferences p = prefs(c);
         String s=state(c);
-        String type = quick(c) ? "rápido · serviço visível" : "agendado · fila do Android";
-        return "Plataforma E.1.2 • " + Build.MANUFACTURER + " " + Build.MODEL + " • Android " + Build.VERSION.RELEASE
-            + " (API " + Build.VERSION.SDK_INT + ")\nTeste " + type + " • sem IA, 768 × 768\n"
+        String type = probe(c) ? "só fila · sem carregador obrigatório" : quick(c) ? "rápido · serviço visível" : "agendado · fila do Android";
+        return "Plataforma " + p.getString("version","anterior à E.1.3") + " • " + Build.MANUFACTURER + " " + Build.MODEL + " • Android " + Build.VERSION.RELEASE
+            + " (API " + Build.VERSION.SDK_INT + ")\nTeste " + type + (probe(c) ? " • sem imagem ou IA\n" : " • sem IA, 768 × 768\n")
             + Trial.title(s,!quick(c)) + " • " + p.getString("note","") + "\n"
             + "Espera: " + Trial.elapsed(p.getLong("wait",p.getLong("elapsed",-1)))
-            + " • desenho + PNG: " + Trial.elapsed(p.getLong("ms",-1)) + "\n"
+            + (probe(c) ? " • só chamada da fila" : " • desenho + PNG: " + Trial.elapsed(p.getLong("ms",-1))) + "\n"
             + "Antes: " + p.getString("initial","—")
             + (p.contains("atDraw") ? "\nAo iniciar o desenho: " + p.getString("atDraw","—") : "")
             + "\nDepois: " + p.getString("final","—");

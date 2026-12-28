@@ -166,7 +166,7 @@ public final class Studio extends Activity {
         String state = Device.state(this);
         action(state.isEmpty() ? "Testar em segundo plano" : "Ver diagnóstico",this::deviceTest);
         if (!state.isEmpty()) line(Trial.title(state,!Device.quick(this)),16,TEAL);
-        line("Diagnóstico local · E.1.2",14,GRAY);
+        line("Diagnóstico local · E.1.3",14,GRAY);
         line("Para usar a fila e o histórico, conecte-se à API na sua rede privada.",16,GRAY);
         action("Conectar ao piloto", () -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 1));
@@ -241,8 +241,9 @@ public final class Studio extends Activity {
             line("1   Inicie o teste rápido. Não precisa de carregador ou internet.",17,INK);
             line("2   Vá para a tela inicial do celular. Use outro app por 10 segundos sem fechar este.",17,INK);
             line("3   Reabra o ícone Diagnóstico e confira o resultado.",17,INK);
+            action("Testar só a fila",this::probeHelp);
             action("Iniciar teste rápido", () -> { Device.start(this,true); deviceTest(); });
-            line("O teste rápido usa um serviço curto com aviso do sistema. O agendado mede a fila do Android e exige o carregador.",15,GRAY);
+            line("O teste rápido usa um serviço curto com aviso do sistema. O agendado com imagem exige carga ativa. Só a fila não cria imagem nem exige carregador.",15,GRAY);
             action("Testar agendamento do Android", this::queueHelp);
             line("Uma ilustração local, sem IA. O resumo fica aqui até você apagar ou substituir. Nada é enviado automaticamente.",14,GRAY);
             line(Device.conditions(this),14,GRAY);
@@ -252,13 +253,16 @@ public final class Studio extends Activity {
             clock = line("",18,INK);
             detail = line("",17,INK);
             info = line("",15,GRAY);
-            line(fast ? "Volte pelo ícone após 10 segundos." :
+            line(Device.probe(this) ? "Toque em Início agora. Fique em outro app por 2 minutos. Não é preciso conectar o carregador." :
+                fast ? "Volte pelo ícone após 10 segundos." :
                 "Toque em Início agora. Use outro app por 2 minutos inteiros, sem voltar para conferir. Mantenha o carregador conectado.",16,INK);
             action("Cancelar teste", () -> { Device.cancel(this); deviceTest(); });
             update.run();
         } else {
             line(Trial.title(status,!fast),22,Trial.OK.equals(status)?TEAL:INK).setTypeface(Typeface.DEFAULT_BOLD);
             line(Device.prefs(this).getString("note",""),17,INK);
+            if (Trial.CALLED.equals(status) || Trial.OPEN.equals(status))
+                line("Espera até a chamada: " + Trial.elapsed(Device.prefs(this).getLong("wait",-1)),16,TEAL);
             if (Device.ready(this)) {
                 line("Desenho e PNG: " + Trial.elapsed(Device.prefs(this).getLong("ms",-1))
                     + "  ·  espera: " + Trial.elapsed(Device.prefs(this).getLong("wait",-1)),16,TEAL);
@@ -267,6 +271,11 @@ public final class Studio extends Activity {
                 getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Teste local",Device.report(this)));
                 message("Resumo copiado. Cole na conversa se quiser compartilhar.");
             });
+            action("Testar só a fila",this::probeHelp);
+            if (Trial.BLOCK.equals(status) || Trial.LATE.equals(status)) {
+                TextView current = line("Agora: " + Device.conditions(this),15,GRAY);
+                action("Atualizar leitura", () -> current.setText("Agora: " + Device.conditions(this)));
+            }
             if (Device.ready(this)) action("Ver imagem do teste", () -> run(() -> Device.result(this), image -> preview(image,true),
                 () -> message("Imagem indisponível. O resumo foi mantido.")));
             String report = Device.report(this);
@@ -276,7 +285,8 @@ public final class Studio extends Activity {
             if (Trial.LATE.equals(status) || Trial.LOST.equals(status))
                 action("Ver informações do app", () -> startActivity(new Intent(
                     android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))));
-            if (fast) action("Repetir teste", () -> { Device.start(this,true); deviceTest(); });
+            if (Device.probe(this)) action("Agendar com imagem",this::queueHelp);
+            else if (fast) action("Repetir teste", () -> { Device.start(this,true); deviceTest(); });
             else action("Repetir agendamento",this::queueHelp);
             if (fast) action("Testar agendamento do Android",this::queueHelp);
             else action("Fazer teste rápido", () -> { Device.start(this,true); deviceTest(); });
@@ -286,12 +296,23 @@ public final class Studio extends Activity {
         if (!Trial.active(status)) action("Voltar ao início",this::home);
     }
 
+    private void probeHelp() {
+        screen("Só a fila do Android",true);
+        line("Sem imagem, IA, internet ou carregador obrigatório. Mede se o Android chama a tarefa com o app fora da tela.",17,INK);
+        line("Toque em Agendar sem imagem, vá à tela inicial e use outro app por 2 minutos completos. Depois volte pelo ícone.",16,INK);
+        line("A fila pode ser adiada. O resultado não aprova geração de imagens. Copie o resumo anterior antes de agendar.",15,GRAY);
+        line(Device.conditions(this),15,GRAY);
+        action("Agendar sem imagem", () -> { Device.testQueue(this); deviceTest(); });
+        action("Voltar",this::deviceTest);
+    }
+
     private void queueHelp() {
         screen("Agendamento",true);
-        line("1   Conecte o carregador e mantenha-o conectado. Este teste depende da fila do sistema, sem serviço ativo.",16,INK);
+        line("1   Para desenhar, aguarde carga ativa e nível térmico normal ou leve. Para conferir apenas a fila, escolha o teste sem imagem.",16,INK);
         line("2   Toque em Agendar e minimize o app. Fique em outro app por 2 minutos completos.",16,INK);
         line("3   Só depois volte pelo ícone e copie o resumo, mesmo se o teste não iniciar. O Android pode adiar tarefas mesmo com carga.",16,INK);
         line(Device.conditions(this),15,GRAY);
+        action("Testar só a fila",this::probeHelp);
         action("Agendar", () -> { Device.start(this,false); deviceTest(); });
         action("Voltar",this::deviceTest);
     }

@@ -2,6 +2,16 @@
 
 **APK de teste, Android 10+ (API 29). Sem publicação, cobrança, merge ou autorização para terceiros.** A E.1 entrega o cliente nativo e um ensaio local. A E.2 é a validação física; não é preciso esperar outro PR para começar o roteiro abaixo. O navegador da E continua funcionando de forma independente.
 
+## E.1.3 · Separar chamada do Android e criação de imagem
+
+Atualização da bancada E.1.2 (versionCode 3 → 4). Se um resumo antigo for restaurado, a nova regra só passa a valer ao iniciar outra rodada. Copiar o resultado anterior antes de substituí-lo.
+
+- Em **Ver diagnóstico** ou **Testar em segundo plano**, selecionar **Testar só a fila → Agendar sem imagem**. Não exige carregador, rede, câmera, IA, convite ou novo serviço. Usar Início imediatamente e manter outro app em tela cheia por dois minutos. Não encerrar a tarefa pelos recentes, tirar prints enquanto espera ou alterar proteções. Voltar pelo ícone e copiar o resumo. A atividade precisa estar oculta no instante da chamada. Sem aviso, repetição automática ou consulta contínua em segundo plano.
+- **Fila confirmada em segundo plano**: callback recebido fora da tela. **Fila acionada com o app aberto**: recebeu a chamada, mas a atividade estava visível. **Tempo de espera encerrado**: não houve início dentro da janela; não prova incompatibilidade. A fila pode adiar trabalhos. A janela é conferida na chamada ou na volta. O app não desenha nessa modalidade, não oferece arquivo nem declara uma geração aprovada.
+- Modos rápido e agendado com PNG mantêm os limites originais: leitura térmica normal ou leve, bateria de pelo menos 20% e recursos disponíveis. O agendado com PNG exige também carga ativa conforme o Android. Restrição moderada ou severa não é temperatura em graus; é a decisão do sistema. Uma tomada conectada não basta para confirmar carga. Nunca desativar restrições do aparelho. O botão **Atualizar leitura** exibe os valores de agora sem alterar o relatório anterior.
+- Somente a verificação de chamada, sem PNG, dispensa a condição de carga ativa e não executa processamento de imagem em nível moderado ou severo. Em nível crítico ou superior ou sem leitura térmica válida, nem a verificação é iniciada. Os limites de bateria, memória, armazenamento e as restrições do Android continuam ativos. A proteção é verificada novamente na entrega da tarefa. Não há retomada automática do desenho.
+- Controle: simular tomada sem carga ativa, 65%, nível 3 no Android 15. O teste de imagem não deve desenhar e a verificação de fila não deve pedir carregador ou criar PNG. Repetir em nível crítico, cancelar, deixar o prazo vencer e testar retorno com a tela aberta. Simulação não mede temperatura real nem comprova que o fabricante vai liberar a fila.
+
 ## E.1.2 · Repetir só o agendado e conferir as capturas
 
 **Plataforma · Diagnóstico** (app.piloto.lab, versionCode 3). Para atualizar a bancada E.1.1 (código 2), verificar pacote, certificado e versão com `python3 android/tests/update.py anterior.apk novo.apk`. Não substitui Plataforma · Teste. Se o instalador indicar conflito, não remover o app nem desativar proteções. A assinatura da bancada não é um canal permanente.
