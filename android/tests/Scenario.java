@@ -406,4 +406,236 @@ public class Scenario {
         assertEquals(768,b.getHeight());
         b.recycle();
     }
+
+    // A verificação manual não simula uma chamada da fila nem exige rede.
+    private void allowNotes() {
+        shadowOf(c).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        shadowOf(c.getSystemService(NotificationManager.class)).setNotificationsEnabled(true);
+    }
+
+    private org.robolectric.android.controller.ServiceController<Session> manual(boolean images) {
+        allowNotes();
+        Session.begin(c,images);
+        assertEquals(Device.report(c),Trial.WAIT,Device.state(c));
+        Intent i=shadowOf(c).getNextStartedService();
+        assertNotNull(i);
+        assertEquals(Session.class.getName(),i.getComponent().getClassName());
+        var ctl=Robolectric.buildService(Session.class,i).create();
+        assertEquals(Service.START_NOT_STICKY,ctl.get().onStartCommand(i,0,1));
+        return ctl;
+    }
+
+    @Test public void severeAllowsOnlyManualSignalsNotImages() {
+        thermal(3);
+        allowNotes();
+        Session.begin(c,true);
+        assertEquals(Trial.BLOCK,Device.state(c));
+        assertNull(shadowOf(c).getNextStartedService());
+        var ctl=manual(false);
+        assertNull(c.getSystemService(JobScheduler.class).getPendingJob(Device.JOB));
+        assertFalse(Device.quick(c));
+        tick(500);
+        assertEquals(0,Session.count(c));
+        Device.screen(false);
+        tick(16000);
+        assertEquals(Device.report(c),Trial.OK,Device.state(c));
+        assertEquals(3,Session.count(c));
+        assertFalse(Device.ready(c));
+        assertFalse(Device.prefs(c).contains("ms"));
+        assertFalse(Device.file(c,Device.token(c)).exists());
+        assertTrue(Device.report(c).contains("sem desenho ou PNG"));
+        assertTrue(Device.report(c).contains("severo"));
+        assertFalse(Device.report(c).contains(Device.token(c)));
+        assertFalse(Device.report(c).contains("Fila confirmada"));
+        ctl.destroy();
+        assertEquals(Trial.OK,Device.state(c));
+    }
+
+    @Test public void manualImagesAreSequentialAndTimed() throws Exception {
+        var ctl=manual(true);
+        Device.screen(false);
+        for (int n=1;n<=3;n++) {
+            tick(n==1?1250:4100);
+            for (int i=0;i<150 && Session.count(c)<n;i++) { Thread.sleep(12); tick(12); }
+            assertEquals(Device.report(c),n,Session.count(c));
+            if(n<3) { assertFalse(Device.ready(c)); assertEquals(Trial.DRAW,Device.state(c)); }
+        }
+        assertEquals(Trial.OK,Device.state(c));
+        assertTrue(Device.ready(c));
+        assertEquals(768,Device.result(c).getWidth());
+        assertTrue(Device.report(c).contains("Etapa 3"));
+        assertFalse(Device.report(c).contains("não medido"));
+        ctl.destroy();
+    }
+
+    @Test public void lackOfPermissionDoesNotStartOrSchedule() {
+        shadowOf(c).denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        Session.begin(c,false);
+        assertEquals(Trial.BLOCK,Device.state(c));
+        assertNull(shadowOf(c).getNextStartedService());
+        assertNull(c.getSystemService(JobScheduler.class).getPendingJob(Device.JOB));
+        assertFalse(Device.ready(c));
+    }
+
+    @Test public void onlyVisibleUserStartAndNoDuplicateOrAutomaticRestart() {
+        allowNotes();
+        Device.screen(false);
+        Session.begin(c,false);
+        assertTrue(Device.state(c).isEmpty());
+        Device.screen(true);
+        var ctl=manual(false);
+        String token=Device.token(c);
+        Session.begin(c,true);
+        Device.testQueue(c);
+        assertEquals(token,Device.token(c));
+        assertNull(shadowOf(c).getNextStartedService());
+        ctl.destroy();
+        assertEquals(Trial.LOST,Device.state(c));
+        assertFalse(Device.ready(c));
+        Device.check(c);
+        assertEquals(Trial.LOST,Device.state(c));
+    }
+
+    @Test public void cancellationScopedToMatchingSession() {
+        var ctl=manual(false);
+        Device.screen(false);
+        tick(1600);
+        assertEquals(1,Session.count(c));
+        var receiver=new Session.Stop();
+        receiver.onReceive(c,new Intent("stop").putExtra("token","old"));
+        assertEquals(Trial.DRAW,Device.state(c));
+        receiver.onReceive(c,new Intent("stop").putExtra("token",Device.token(c)));
+        assertEquals(Trial.STOP,Device.state(c));
+        tick(18000);
+        assertEquals(1,Session.count(c));
+        assertEquals(Trial.STOP,Device.state(c));
+        assertFalse(Device.ready(c));
+        ctl.destroy();
+    }
+
+    @Test public void foregroundAndBriefReopenCannotPassSession() {
+        var ctl=manual(false);
+        tick(31000);
+        assertEquals(Trial.LATE,Device.state(c));
+        assertEquals(0,Session.count(c));
+        ctl.destroy();
+        var other=manual(false);
+        Device.screen(false);
+        tick(1700);
+        Device.screen(true);
+        Device.screen(false);
+        tick(12000);
+        assertEquals(Trial.LOST,Device.state(c));
+        assertEquals(1,Session.count(c));
+        other.destroy();
+    }
+
+    @Test public void thermalChangeDuringWaitAndCriticalDuringRound() {
+        var ctl=manual(true);
+        Device.screen(false);
+        tick(400);
+        thermal(3);
+        tick(1500);
+        assertEquals(Trial.BLOCK,Device.state(c));
+        assertFalse(Device.ready(c));
+        ctl.destroy();
+        Device.screen(true);
+        var other=manual(false);
+        Device.screen(false);
+        tick(1600);
+        thermal(4);
+        tick(5000);
+        assertEquals(Trial.BLOCK,Device.state(c));
+        assertEquals(1,Session.count(c));
+        other.destroy();
+    }
+
+    @Test public void batteryDropAndAndroidTimeoutCannotPass() {
+        var ctl=manual(false);
+        Device.screen(false);
+        tick(1700);
+        shadowOf(c.getSystemService(BatteryManager.class)).setIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY,19);
+        tick(5200);
+        assertEquals(Trial.BLOCK,Device.state(c));
+        assertEquals(1,Session.count(c));
+        ctl.destroy();
+        Device.screen(true);
+        shadowOf(c.getSystemService(BatteryManager.class)).setIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY,69);
+        var repeat=manual(false);
+        repeat.get().onTimeout(1);
+        assertEquals(Trial.LATE,Device.state(c));
+        repeat.destroy();
+    }
+
+    @Test public void sessionAccessibleAfterQueueTimeoutThroughUserTap() throws Exception {
+        allowNotes();
+        Device.testQueue(c);
+        tick(121000);
+        Device.check(c);
+        assertEquals(Trial.LATE,Device.state(c));
+        var a=Robolectric.buildActivity(Studio.class).setup();
+        Studio ui=a.get();
+        awaitButton(ui,"Sessão de contribuição").performClick();
+        assertEquals(Trial.LATE,Device.state(c));
+        awaitButton(ui,"Iniciar sem imagem").performClick();
+        assertTrue(Device.session(c));
+        assertEquals(Trial.WAIT,Device.state(c));
+        awaitButton(ui,"Parar sessão").performClick();
+        assertEquals(Trial.STOP,Device.state(c));
+        awaitButton(ui,"Copiar resumo").performClick();
+        assertEquals(Device.report(c),c.getSystemService(ClipboardManager.class).getPrimaryClip().getItemAt(0).getText().toString());
+        a.pause().stop().destroy();
+    }
+
+    @Test public void noticeTracksStepAndStopCancelsOnlyThisRound() throws Exception {
+        var ctl=manual(false);
+        Device.screen(false);
+        tick(1600);
+        var manager=shadowOf(c.getSystemService(NotificationManager.class));
+        Notification n=manager.getNotification(Session.NOTICE);
+        assertNotNull(n);
+        assertEquals(1,n.extras.getInt(Notification.EXTRA_PROGRESS));
+        assertEquals("Parar",n.actions[0].title.toString());
+        Intent stop=shadowOf(n.actions[0].actionIntent).getSavedIntent();
+        assertEquals(Session.Stop.class.getName(),stop.getComponent().getClassName());
+        new Session.Stop().onReceive(c,stop);
+        tick(16000);
+        assertEquals(Trial.STOP,Device.state(c));
+        ctl.destroy();
+        Device.screen(true);
+        var next=manual(false);
+        new Session.Stop().onReceive(c,stop);
+        assertEquals(Trial.WAIT,Device.state(c));
+        next.destroy();
+    }
+
+    @Test public void revokedNotificationPermissionStopsBeforeNextStep() {
+        var ctl=manual(false);
+        Device.screen(false);
+        tick(1600);
+        shadowOf(c).denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        tick(16000);
+        assertEquals(Trial.BLOCK,Device.state(c));
+        assertEquals(1,Session.count(c));
+        ctl.destroy();
+    }
+
+    @Test public void cancelledImageMustNotBecomeReadyOrReplaceNextRound() throws Exception {
+        var ctl=manual(true);
+        Device.screen(false);
+        tick(1300);
+        String old=Device.token(c);
+        Device.cancel(c);
+        ctl.destroy();
+        Device.screen(true);
+        var fresh=manual(false);
+        Device.screen(false);
+        Device.io.submit(() -> {}).get(4,TimeUnit.SECONDS);
+        tick(15000);
+        assertFalse(Device.file(c,old).exists());
+        assertEquals(Trial.OK,Device.state(c));
+        assertFalse(Device.ready(c));
+        assertFalse(Device.prefs(c).contains("ms"));
+        fresh.destroy();
+    }
 }

@@ -9,18 +9,19 @@ import java.io.*;
 import java.util.UUID;
 import java.util.concurrent.*;
 
-// Apenas uma imagem sintética por execução. Todas as mudanças de estado ocorrem
+// Amostras locais e sessões curtas. Todas as mudanças de estado ocorrem
 // no looper principal; callbacks de execuções anteriores não podem substituir o resultado.
 public final class Device extends JobService {
     static final int JOB = 15;
     static final Handler main = new Handler(Looper.getMainLooper());
-    private static final ExecutorService io = Executors.newSingleThreadExecutor();
+    static final ExecutorService io = Executors.newSingleThreadExecutor();
     private static boolean visible;
     private static int visits;
     private static String running = "";
     private String queued;
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("device2",MODE_PRIVATE); }
     static String token(Context c) { return prefs(c).getString("token",""); }
+    static boolean session(Context c) { return prefs(c).getBoolean("session",false); }
     static boolean probe(Context c) { return prefs(c).getBoolean("probe",false); }
     static boolean quick(Context c) { return prefs(c).getBoolean("quick",false); }
     static String state(Context c) { return prefs(c).getString("state",""); }
@@ -36,6 +37,7 @@ public final class Device extends JobService {
         visible = shown;
     }
 
+    static int visitCount() { return visits; }
     static boolean hidden() { return !visible; }
     static int level(Context c) {
         return c.getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
@@ -73,11 +75,11 @@ public final class Device extends JobService {
             + "\nEconomia: " + (p.isPowerSaveMode() ? "sim" : "não")
             + " · Restrição de fundo: " + (a.isBackgroundRestricted() ? "sim" : "não");
     }
-    private static String guard(Context c) {
+    static String guard(Context c) {
         ActivityManager a = c.getSystemService(ActivityManager.class);
         ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
         a.getMemoryInfo(m);
-        return Trial.guard(level(c),heat(c),m.lowMemory || a.isLowRamDevice(),probe(c));
+        return Trial.guard(level(c),heat(c),m.lowMemory || a.isLowRamDevice(),probe(c) || (session(c) && !Session.images(c)));
     }
 
     static void clear(Context c) {
@@ -86,6 +88,7 @@ public final class Device extends JobService {
         running = "";
         c.getSystemService(JobScheduler.class).cancel(JOB);
         c.stopService(new Intent(c,Quick.class));
+        c.stopService(new Intent(c,Session.class));
         if (!old.isEmpty()) file(c,old).delete();
     }
 
@@ -94,9 +97,10 @@ public final class Device extends JobService {
 
     // A sonda é outra tarefa: só registra o callback, sem desenho ou serviço.
     private static void begin(Context c,boolean fast,boolean onlyQueue) {
+        if (Trial.active(state(c))) return;
         clear(c);
         String id = UUID.randomUUID().toString();
-        prefs(c).edit().putString("token",id).putString("state",Trial.WAIT).putBoolean("quick",fast).putBoolean("probe",onlyQueue).putString("version","E.1.3")
+        prefs(c).edit().putString("token",id).putString("state",Trial.WAIT).putBoolean("quick",fast).putBoolean("probe",onlyQueue).putString("version","E.1.4")
             .putString("initial",conditions(c)).putLong("base",now()).apply();
         String block = guard(c);
         if (!block.isEmpty()) { end(c,id,Trial.BLOCK,block); return; }
@@ -129,11 +133,16 @@ public final class Device extends JobService {
         end(c,token(c),Trial.STOP,"Você cancelou o teste. Nada foi enviado.");
         c.getSystemService(JobScheduler.class).cancel(JOB);
         c.stopService(new Intent(c,Quick.class));
+        c.stopService(new Intent(c,Session.class));
     }
 
     static void check(Context c) {
         String id=token(c);
         if (!live(c,id)) return;
+        if (session(c)) {
+            Session.check(c,id);
+            return;
+        }
         if (Trial.DRAW.equals(state(c)) && !running.equals(id)) {
             end(c,id,Trial.LOST,"O processo foi encerrado durante a amostra. Repita.");
             return;
@@ -181,13 +190,17 @@ public final class Device extends JobService {
 
     static void timeout(Context c,String id) {
         String last = prefs(c).getString("hint","");
+        if (!quick(c) && (age(c)<0 || age(c)>=Trial.QUEUE)) {
+            String pending = waitReason(c);
+            if (!pending.trim().isEmpty()) last = pending;
+        }
         end(c,id,Trial.LATE,quick(c) ? "A tela não ficou oculta a tempo. Toque em Repetir e vá à tela inicial." :
             "Sem início em 2 min. Isso não reprova o celular." +
-            (last.isEmpty() ? (probe(c) ? " O sistema pode adiar a fila. Copie o resumo." : " Confira a carga e o relatório antes de repetir.") : " Última leitura com a tela aberta: "+last));
+            (last.isEmpty() ? (probe(c) ? " O sistema pode adiar a fila. Copie o resumo." : " Confira a carga e o relatório antes de repetir.") : " Indicação da fila (não é causa comprovada): "+last));
     }
 
     static void sample(Context c,String id,Runnable finish) {
-        if (!live(c,id) || !Trial.WAIT.equals(state(c))) { finish.run(); return; }
+        if (!live(c,id) || session(c) || !Trial.WAIT.equals(state(c))) { finish.run(); return; }
         if (age(c)<0 || age(c)>=(quick(c)?Trial.QUICK:Trial.QUEUE)) {
             timeout(c,id);
             finish.run();
@@ -245,9 +258,10 @@ public final class Device extends JobService {
     }
 
     static boolean ready(Context c) {
+        if (session(c)) return Session.images(c) && Trial.OK.equals(state(c));
         return Trial.OK.equals(state(c)) || Trial.VISIBLE.equals(state(c));
     }
-    private static File file(Context c,String token) { return new File(c.getNoBackupFilesDir(),token+".png"); }
+    static File file(Context c,String token) { return new File(c.getNoBackupFilesDir(),token+".png"); }
     static Bitmap result(Context c) throws Exception {
         Bitmap image = BitmapFactory.decodeFile(file(c,Rules.id(token(c))).getPath());
         if (image == null) throw new IOException();
@@ -274,6 +288,7 @@ public final class Device extends JobService {
     static String report(Context c) {
         SharedPreferences p = prefs(c);
         String s=state(c);
+        if (session(c)) return Session.report(c);
         String type = probe(c) ? "só fila · sem carregador obrigatório" : quick(c) ? "rápido · serviço visível" : "agendado · fila do Android";
         return "Plataforma " + p.getString("version","anterior à E.1.3") + " • " + Build.MANUFACTURER + " " + Build.MODEL + " • Android " + Build.VERSION.RELEASE
             + " (API " + Build.VERSION.SDK_INT + ")\nTeste " + type + (probe(c) ? " • sem imagem ou IA\n" : " • sem IA, 768 × 768\n")

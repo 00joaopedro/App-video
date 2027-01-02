@@ -2,6 +2,17 @@
 
 **APK de teste, Android 10+ (API 29). Sem publicação, cobrança, merge ou autorização para terceiros.** A E.1 entrega o cliente nativo e um ensaio local. A E.2 é a validação física; não é preciso esperar outro PR para começar o roteiro abaixo. O navegador da E continua funcionando de forma independente.
 
+## E.1.4 · Sessão de contribuição por toque (opção 2)
+
+Atualização do diagnóstico de bancada E.1.3 (código 4 → 5). O resultado antigo pode reaparecer até iniciar outra rodada. A sessão local é independente do agendamento do Android e não mede a fila da plataforma. Não exige carregador, dados, notebook, IA ou servidor. Não recebe nem escolhe pedidos de clientes.
+
+1. Abrir **Sessão de contribuição** no início ou no resultado anterior. Permitir as notificações para ter progresso e **Parar**. A permissão não inicia trabalho. A rodada substitui o resumo anterior; copiar antes de repetir.
+2. Tocar **Iniciar sem imagem**. Assim que aparecer **Agora minimize o app**, usar Início e ficar 15 s em outro aplicativo, em tela cheia. Não fechar pelos recentes nem reabrir antes do fim. Voltar pelo ícone e **Copiar resumo**. Aprovar apenas **Serviço confirmado sem imagem** com 3 de 3. É a validação mínima no Redmi: não repetir a fila de dois minutos nem os formatos.
+3. Somente com nível normal ou leve, repetir com **Iniciar com imagens**. Aguardar o fim do aviso e conferir **3 imagens concluídas**, as três durações e **Ver imagem do teste**. Três amostras locais 768 × 768 em série, sem IA; só a última pode ser aberta. Sem leitura, nível crítico ou superior, bateria abaixo de 20% ou falta de memória: não iniciar. Em moderado ou severo só há verificações leves, sem PNG. Não desativar proteções.
+4. Controle opcional de cancelamento: iniciar sem imagem e usar **Parar** na notificação antes de concluir. Reabrir: **Sessão cancelada**, nunca sucesso. Uma notificação antiga não cancela outra rodada. Se falhar, copiar o resumo sem repetir em sequência.
+
+O serviço curto não é permanente: iniciado com a tela do app aberta, prazo de 30 s para ocultar e limite total de 45 s conferido pelo app, sem reinício automático. O Android pode interromper ou suspender o processo. Monitorar mudanças térmicas e revalidar as condições a cada etapa. Reabrir antes do fim invalida a verificação. O resultado mede apenas a sessão local oculta; não certifica disponibilidade contínua, IA, GPU ou teto percentual. Na E.2 validar separadamente o fluxo conectado do piloto, sem atribuir ao celular geração remota ainda não implementada.
+
 ## E.1.3 · Separar chamada do Android e criação de imagem
 
 Atualização da bancada E.1.2 (versionCode 3 → 4). Se um resumo antigo for restaurado, a nova regra só passa a valer ao iniciar outra rodada. Copiar o resultado anterior antes de substituí-lo.

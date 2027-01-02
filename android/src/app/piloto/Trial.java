@@ -11,11 +11,11 @@ final class Trial {
     static String guard(int battery, int thermal, boolean lowMemory) {
         return guard(battery,thermal,lowMemory,false);
     }
-    static String guard(int battery,int thermal,boolean lowMemory,boolean onlyQueue) {
+    static String guard(int battery,int thermal,boolean lowMemory,boolean noImage) {
         if (thermal < 0 || thermal > 6) return "Sem leitura térmica do Android. Confira o estado mais tarde.";
         if (thermal >= 4) return "Restrição térmica do Android: " + thermal(thermal) + ". Aguarde a normalização antes de testar.";
-        if (!onlyQueue && thermal >= 2) return "Restrição térmica do Android: " + thermal(thermal) +
-            ". É um nível do sistema, não uma medição em °C. Desenho pausado por proteção. Use apenas o teste da fila, sem imagem.";
+        if (!noImage && thermal >= 2) return "Restrição térmica do Android: " + thermal(thermal) +
+            ". É um nível do sistema, não uma medição em °C. Desenho pausado por proteção. Use a sessão sem imagem ou teste só a fila.";
         if (battery < 0) return "Não foi possível conferir a bateria. Tente de novo mais tarde.";
         if (battery < 20) return "Bateria abaixo de 20%. Carregue um pouco e repita.";
         if (lowMemory) return "Pouca memória disponível. Tente mais tarde.";

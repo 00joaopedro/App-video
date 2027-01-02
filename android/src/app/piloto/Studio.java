@@ -164,9 +164,10 @@ public final class Studio extends Activity {
         action("Testar sem servidor", () -> compose(false));
         Device.check(this);
         String state = Device.state(this);
+        if (!Trial.active(state)) action("Sessão de contribuição",this::sessionHelp);
         action(state.isEmpty() ? "Testar em segundo plano" : "Ver diagnóstico",this::deviceTest);
-        if (!state.isEmpty()) line(Trial.title(state,!Device.quick(this)),16,TEAL);
-        line("Diagnóstico local · E.1.3",14,GRAY);
+        if (!state.isEmpty()) line(Device.session(this) ? Session.heading(this) : Trial.title(state,!Device.quick(this)),16,TEAL);
+        line("Diagnóstico local · E.1.4",14,GRAY);
         line("Para usar a fila e o histórico, conecte-se à API na sua rede privada.",16,GRAY);
         action("Conectar ao piloto", () -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 1));
@@ -219,9 +220,42 @@ public final class Studio extends Activity {
         super.onStop();
     }
 
+    private void sessionHelp() {
+        Device.check(this);
+        if (Trial.active(Device.state(this))) { deviceTest(); return; }
+        screen("Sessão de contribuição",true);
+        line("Escolha uma rodada local",19,TEAL).setTypeface(Typeface.DEFAULT_BOLD);
+        line("O app só começa após seu toque. Minimize em até 30 segundos e use outro app por 15 segundos. Pare pela notificação ou aqui.",16,INK);
+        line("Sem IA, servidor ou envio. Cada rodada substitui o resumo anterior e termina em até 45 s. Não apague o app dos recentes.",15,GRAY);
+        line(Device.conditions(this),15,GRAY);
+        if (!Session.permitted(this)) {
+            line("A sessão precisa de um aviso com o botão Parar. Permitir avisos não inicia a sessão.",16,INK);
+            if (Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
+                action("Permitir notificações", () -> requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},14));
+            action("Ajustar notificações", () -> startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())));
+            action("Conferir permissão",this::sessionHelp);
+        } else {
+            action("Iniciar sem imagem", () -> { Session.begin(this,false); deviceTest(); });
+            line("3 leituras do aparelho, sem PNG e sem carregador obrigatório. Verifica apenas o serviço com o app oculto.",15,GRAY);
+            action("Iniciar com imagens", () -> { Session.begin(this,true); deviceTest(); });
+            line("3 amostras locais, uma por vez. Só em nível normal ou leve. Apenas a última fica no app.",15,GRAY);
+        }
+        action("Voltar",this::deviceTest);
+    }
+
     private void showState() {
         String status = Device.state(this);
         boolean fast = Device.quick(this);
+        if (Device.session(this)) {
+            boolean wait=Trial.WAIT.equals(status);
+            phase.setText(Session.heading(this));
+            clock.setText(Session.progress(this)+"  ·  "+Math.max(0,Device.age(this))/1000+" s");
+            detail.setText(wait ? "Toque em Início agora. Não encerre pelos recentes." :
+                "Se voltar à tela antes do fim, esta rodada não será aprovada.");
+            info.setText(Device.conditions(this));
+            return;
+        }
         long elapsed = Math.max(0,Device.age(this));
         long limit = fast ? Trial.QUICK : Trial.QUEUE;
         phase.setText(Trial.title(status,!fast));
@@ -237,6 +271,7 @@ public final class Studio extends Activity {
         boolean fast = Device.quick(this);
         screen("Segundo plano",true);
         panel = true;
+        if (!Trial.active(status)) action("Sessão de contribuição",this::sessionHelp);
         if (status.isEmpty()) {
             line("1   Inicie o teste rápido. Não precisa de carregador ou internet.",17,INK);
             line("2   Vá para a tela inicial do celular. Use outro app por 10 segundos sem fechar este.",17,INK);
@@ -253,17 +288,21 @@ public final class Studio extends Activity {
             clock = line("",18,INK);
             detail = line("",17,INK);
             info = line("",15,GRAY);
-            line(Device.probe(this) ? "Toque em Início agora. Fique em outro app por 2 minutos. Não é preciso conectar o carregador." :
+            line(Device.session(this) ? "Use outro app por 15 segundos. Para interromper, toque em Parar na notificação." :
+                Device.probe(this) ? "Toque em Início agora. Fique em outro app por 2 minutos. Não é preciso conectar o carregador." :
                 fast ? "Volte pelo ícone após 10 segundos." :
                 "Toque em Início agora. Use outro app por 2 minutos inteiros, sem voltar para conferir. Mantenha o carregador conectado.",16,INK);
-            action("Cancelar teste", () -> { Device.cancel(this); deviceTest(); });
+            action(Device.session(this) ? "Parar sessão" : "Cancelar teste", () -> { Device.cancel(this); deviceTest(); });
             update.run();
         } else {
-            line(Trial.title(status,!fast),22,Trial.OK.equals(status)?TEAL:INK).setTypeface(Typeface.DEFAULT_BOLD);
+            line(Device.session(this) ? Session.heading(this) : Trial.title(status,!fast),22,Trial.OK.equals(status)?TEAL:INK).setTypeface(Typeface.DEFAULT_BOLD);
             line(Device.prefs(this).getString("note",""),17,INK);
             if (Trial.CALLED.equals(status) || Trial.OPEN.equals(status))
                 line("Espera até a chamada: " + Trial.elapsed(Device.prefs(this).getLong("wait",-1)),16,TEAL);
-            if (Device.ready(this)) {
+            if (Device.session(this)) {
+                line(Session.progress(this) + " · tempo total: " +
+                    Trial.elapsed(Device.prefs(this).getLong("elapsed",-1)),16,TEAL);
+            } else if (Device.ready(this)) {
                 line("Desenho e PNG: " + Trial.elapsed(Device.prefs(this).getLong("ms",-1))
                     + "  ·  espera: " + Trial.elapsed(Device.prefs(this).getLong("wait",-1)),16,TEAL);
             }
@@ -285,10 +324,12 @@ public final class Studio extends Activity {
             if (Trial.LATE.equals(status) || Trial.LOST.equals(status))
                 action("Ver informações do app", () -> startActivity(new Intent(
                     android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))));
-            if (Device.probe(this)) action("Agendar com imagem",this::queueHelp);
+            if (Device.session(this)) action("Testar agendamento do Android",this::queueHelp);
+            else if (Device.probe(this)) action("Agendar com imagem",this::queueHelp);
             else if (fast) action("Repetir teste", () -> { Device.start(this,true); deviceTest(); });
             else action("Repetir agendamento",this::queueHelp);
-            if (fast) action("Testar agendamento do Android",this::queueHelp);
+            if (Device.session(this)) action("Fazer teste rápido", () -> { Device.start(this,true); deviceTest(); });
+            else if (fast) action("Testar agendamento do Android",this::queueHelp);
             else action("Fazer teste rápido", () -> { Device.start(this,true); deviceTest(); });
             action("Apagar resultado", () -> { Device.clear(this); home(); });
             line("Outro teste substitui este resultado. Copie o resumo antes.",14,GRAY);
@@ -437,6 +478,11 @@ public final class Studio extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code,perms,results);
+        if (code == 14 && !isDestroyed() && !isFinishing() && api==null) {
+            sessionHelp();
+            if (!Session.permitted(this)) message("Sem permissão, a sessão manual não começa. Os demais testes continuam disponíveis.");
+            return;
+        }
         if (code == 7 && api != null && notifyId != null) watch();
     }
 
