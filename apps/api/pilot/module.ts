@@ -4,12 +4,12 @@ import { Accounts } from './accounts';
 import { Orders } from './orders';
 import { PilotController } from './controller';
 
-export function pilotModule(db: PrismaClient) {
+export function pilotModule(db: PrismaClient, engine = false) {
   @Module({
     controllers: [PilotController],
     providers: [
       { provide: Accounts, useValue: new Accounts(db) },
-      { provide: Orders, useValue: new Orders(db) }
+      { provide: Orders, useValue: new Orders(db, engine) }
     ]
   })
   class PilotModule {}

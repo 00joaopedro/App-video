@@ -10,6 +10,8 @@ const main = document.querySelector('main')!;
 const notice = byId('notice');
 
 function lock() {
+  for (const image of document.querySelectorAll<HTMLImageElement>('.art')) image.removeAttribute('src');
+  document.querySelectorAll('dialog[open]').forEach(dialog => (dialog as HTMLDialogElement).close());
   gate.hidden = false;
   wallet.hidden = main.hidden = true;
   byId('recent').replaceChildren();
@@ -32,8 +34,8 @@ export async function pilotRequest<T>(path: string, body?: string, requestKey?: 
     notice.textContent = 'Código ou sessão inválida. Peça um novo convite.';
     throw Error('Acesso expirado.');
   }
-  if (res.status === 400) throw Error('Confira o texto e o formato escolhido.');
-  if (res.status === 409) throw Error('Sem saldo ou pedido em conflito. Consulte seus últimos pedidos.');
+  if (res.status === 400) throw Error('Confira o formato e retire links, dados pessoais ou credenciais do texto.');
+  if (res.status === 409) throw Error('Confira seu saldo e o histórico. A geração aceita até três pedidos ativos por conta.');
   if (res.status === 404) throw Error('Pedido não encontrado nesta conta.');
   if (!res.ok) throw Error('Servidor indisponível. Consulte o histórico antes de repetir o pedido.');
   return res.json();
@@ -65,7 +67,8 @@ export async function loadAccount(open: (id: string) => void) {
     item.type = 'button';
     const time = document.createElement('span');
     time.textContent = new Date(job.createdAt).toLocaleString('pt-BR', { day: '2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
-    item.append(time, job.format + ' · ' + labels[job.status] + ' · ' + job.cost + ' cr.');
+    item.append(time, job.format + ' · ' + (job.expired ? 'Arquivo expirado' : labels[job.status]) + ' · ' + job.cost + ' cr.');
+    item.disabled = Boolean(job.expired);
     item.onclick = () => open(job.id);
     return item;
   });
@@ -100,5 +103,5 @@ export async function enter(open: (id: string) => void) {
   };
   const initial = await loadAccount(open);
   wallet.hidden = false;
-  return initial.recent[0]?.id;
+  return initial.recent.find(job => !job.expired)?.id;
 }

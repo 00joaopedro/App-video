@@ -13,8 +13,13 @@
     "test:e2e": "playwright test",
     "check": "npm run build && npm test && npm run test:e2e",
     "db:deploy": "prisma migrate deploy",
+    "pilot:stats": "node --env-file-if-exists=.env dist/apps/api/pilot/metrics.js",
+    "pilot:review": "node --env-file-if-exists=.env dist/apps/api/pilot/review.js",
     "invite": "node --env-file-if-exists=.env dist/apps/api/pilot/invite.js",
+    "start:mobile": "node --env-file-if-exists=.env dist/apps/api/main.js --pilot --mobile --lan",
+    "mobile:pair": "node --env-file-if-exists=.env scripts/mobile-pair.mjs",
     "start:pilot": "node --env-file-if-exists=.env dist/apps/api/main.js --pilot",
+    "start:images": "node --env-file-if-exists=.env dist/apps/api/main.js --pilot --images",
     "test:db": "node scripts/test-db.mjs"
   },
   "dependencies": {
@@ -23,12 +28,15 @@
     "@nestjs/platform-express": "11.2.15",
     "@prisma/client": "6.19.2",
     "reflect-metadata": "0.2.2",
-    "rxjs": "7.8.2"
+    "rxjs": "7.8.2",
+    "sharp": "^0.34.5",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "@types/express": "5.0.6",
     "@types/node": "24.19.5",
+    "@types/ws": "^8.18.2",
     "prisma": "6.19.2",
     "typescript": "5.9.3"
   }

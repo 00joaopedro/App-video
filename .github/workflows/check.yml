@@ -1,9 +1,9 @@
 name: Validação
 on:
   pull_request:
-    branches: [main, feat/base-estudio]
+    branches: [main, feat/base-estudio, feat/b-pedidos]
   push:
-    branches: [main, feat/b-pedidos]
+    branches: [main, feat/c-fila]
   workflow_dispatch:
 
 permissions:
@@ -32,10 +32,39 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: SDK · plataforma e ferramentas do piloto
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" || ! -f "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
+          fi
+      - name: Android · compilar, alinhar, assinar e conferir o APK
+        run: |
+          bash android/build.sh --ci
+          bash android/tests/test.sh
+      - name: Android 15 · ciclo de vida, cancelamento, energia e resumo local
+        run: bash android/tests/scenarios.sh
+      - name: Agente Rust e contrato do motor local
+        run: |
+          cargo test --locked --manifest-path agent/Cargo.toml
+          python3 -m py_compile engine/*.py
+          python3 -m unittest discover -s tests -p 'test_*.py'
+      - name: Análise sintática do controle do Windows
+        shell: pwsh
+        run: |
+          $issues = $null
+          $tokens = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path agent/desktop.ps1).Path, [ref]$tokens, [ref]$issues)
+          if ($issues.Count) { throw $issues[0] }
       - run: npm ci
       - run: npx playwright install --with-deps chromium --only-shell
       - run: npm run check
       - name: PostgreSQL · migrações, concorrência e sessão privada
         run: npm run test:db
         env:
+          REQUIRE_ANDROID_TEST: "1"
           TEST_DATABASE_URL: postgresql://postgres:ci_disposable@127.0.0.1:5432/pilot_test
+      # A chave da CI é descartável. Nunca entregá-la como atualização do piloto.

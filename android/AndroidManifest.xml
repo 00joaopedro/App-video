@@ -1,0 +1,23 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="app.piloto.lab" android:versionCode="5" android:versionName="0.5-e1.4">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <application android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:label="Plataforma · Diagnóstico" android:icon="@drawable/icone"
+        android:allowBackup="false" android:usesCleartextTraffic="false">
+        <activity android:name="app.piloto.Studio" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <service android:name="app.piloto.Quick" android:foregroundServiceType="shortService" android:exported="false"/>
+        <service android:name="app.piloto.Session" android:foregroundServiceType="shortService" android:exported="false"/>
+        <receiver android:name="app.piloto.Session$Stop" android:exported="false"/>
+        <service android:name="app.piloto.Device" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <service android:name="app.piloto.Watch" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
+    </application>
+</manifest>
